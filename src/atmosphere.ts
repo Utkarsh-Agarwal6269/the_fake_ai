@@ -3,8 +3,7 @@ import * as THREE from 'three';
 interface AtmosphereKeyframe {
   degradation: number;
   fogColor: THREE.Color;
-  fogNear: number;
-  fogFar: number;
+  fogDensity: number;
   skyColor: THREE.Color;
   groundColor: THREE.Color;
   hemisphereIntensity: number;
@@ -22,8 +21,7 @@ interface ExposureRenderer {
 function keyframe(
   degradation: number,
   fogColor: string,
-  fogNear: number,
-  fogFar: number,
+  fogDensity: number,
   skyColor: string,
   groundColor: string,
   hemisphereIntensity: number,
@@ -36,8 +34,7 @@ function keyframe(
   return {
     degradation,
     fogColor: new THREE.Color(fogColor),
-    fogNear,
-    fogFar,
+    fogDensity,
     skyColor: new THREE.Color(skyColor),
     groundColor: new THREE.Color(groundColor),
     hemisphereIntensity,
@@ -50,10 +47,10 @@ function keyframe(
 }
 
 const KEYFRAMES = [
-  keyframe(0, '#e8eef5', 22, 72, '#f8fafc', '#9aa8b8', 1.28, '#fffdf5', 1.75, 1.18, 0.2, '#56d9e8'),
-  keyframe(0.35, '#aebdcb', 15, 48, '#d6e4f1', '#667486', 0.92, '#dcecf2', 1.25, 1.02, 0.34, '#53c6d9'),
-  keyframe(0.7, '#454c5a', 8, 29, '#8391a4', '#292e38', 0.55, '#f0a568', 0.82, 0.78, 0.54, '#f19a58'),
-  keyframe(1, '#10131c', 3, 17, '#354050', '#080a10', 0.24, '#c63143', 0.5, 0.56, 0.78, '#ff354f'),
+  keyframe(0, '#e8eef5', 0.006, '#f8fafc', '#64748b', 0.95, '#fff8ee', 2.2, 1, 0.12, '#56d9e8'),
+  keyframe(0.35, '#dce6ee', 0.012, '#e5eef7', '#718196', 0.78, '#e7f1f5', 1.8, 0.94, 0.18, '#53c6d9'),
+  keyframe(0.7, '#9aaab9', 0.02, '#c5d3df', '#718092', 0.58, '#ffe0bd', 1.45, 0.86, 0.28, '#f19a58'),
+  keyframe(1, '#35424e', 0.028, '#b8cbd8', '#65778a', 0.42, '#ffd39a', 1.15, 0.76, 0.38, '#ffb45f'),
 ];
 
 function interpolate(from: number, to: number, amount: number): number {
@@ -63,9 +60,10 @@ function interpolate(from: number, to: number, amount: number): number {
 export class AtmosphereController {
   private readonly scene: THREE.Scene;
   private readonly renderer: ExposureRenderer;
-  private readonly fog: THREE.Fog;
+  private readonly fog: THREE.FogExp2;
   private readonly hemisphere: THREE.HemisphereLight;
   private readonly ceilingLights: THREE.Mesh[];
+  private readonly fillLights: THREE.PointLight[];
   private readonly coreMaterial: THREE.MeshStandardMaterial;
   private readonly setVignette: (strength: number) => void;
   private readonly fogColor = new THREE.Color();
@@ -73,8 +71,13 @@ export class AtmosphereController {
   private readonly groundColor = new THREE.Color();
   private readonly ceilingColor = new THREE.Color();
   private readonly coreColor = new THREE.Color();
+  private readonly fillColorA = new THREE.Color();
+  private readonly fillColorB = new THREE.Color();
+  private readonly normalFillColorA = new THREE.Color('#edf7ff');
+  private readonly normalFillColorB = new THREE.Color('#e4f0ff');
+  private readonly cyanAccent = new THREE.Color('#55dce8');
+  private readonly amberAccent = new THREE.Color('#ffb45f');
   private currentDegradation = 0;
-  private elapsed = 0;
   private rangeIndex = 0;
   private startFrame = KEYFRAMES[0];
   private endFrame = KEYFRAMES[1];
@@ -85,11 +88,13 @@ export class AtmosphereController {
     renderer: ExposureRenderer,
     hemisphere: THREE.HemisphereLight,
     ceilingLights: THREE.Mesh[],
+    fillLights: THREE.PointLight[],
     core: THREE.Mesh,
+    initialDegradation: number,
     setVignette: (strength: number) => void,
   ) {
-    if (!(scene.fog instanceof THREE.Fog)) {
-      throw new Error('Atmosphere requires linear scene fog.');
+    if (!(scene.fog instanceof THREE.FogExp2)) {
+      throw new Error('Atmosphere requires exponential scene fog.');
     }
     if (!(core.material instanceof THREE.MeshStandardMaterial)) {
       throw new Error('ECHO core requires a standard material for atmosphere changes.');
@@ -100,9 +105,11 @@ export class AtmosphereController {
     this.fog = scene.fog;
     this.hemisphere = hemisphere;
     this.ceilingLights = ceilingLights;
+    this.fillLights = fillLights;
     this.coreMaterial = core.material;
     this.setVignette = setVignette;
-    this.apply(0);
+    this.currentDegradation = THREE.MathUtils.clamp(initialDegradation, 0, 1);
+    this.apply(this.currentDegradation);
   }
 
   update(delta: number, targetDegradation: number): void {
@@ -113,7 +120,6 @@ export class AtmosphereController {
       0.8,
       delta,
     );
-    this.elapsed += delta;
     this.apply(this.currentDegradation);
   }
 
@@ -125,13 +131,8 @@ export class AtmosphereController {
     this.groundColor.lerpColors(start.groundColor, end.groundColor, amount);
     this.ceilingColor.lerpColors(start.ceilingColor, end.ceilingColor, amount);
     this.coreColor.lerpColors(start.coreColor, end.coreColor, amount);
-    const powerFlicker = degradation >= 0.62 && degradation < 0.92
-      ? 0.9 + Math.max(0, Math.sin(this.elapsed * 17)) * 0.1
-      : 1;
-
     this.fog.color.copy(this.fogColor);
-    this.fog.near = interpolate(start.fogNear, end.fogNear, amount);
-    this.fog.far = interpolate(start.fogFar, end.fogFar, amount);
+    this.fog.density = interpolate(start.fogDensity, end.fogDensity, amount);
     (this.scene.background as THREE.Color).copy(this.fogColor);
     this.hemisphere.color.copy(this.skyColor);
     this.hemisphere.groundColor.copy(this.groundColor);
@@ -140,10 +141,19 @@ export class AtmosphereController {
     if (ceilingMaterial instanceof THREE.MeshStandardMaterial) {
       ceilingMaterial.color.copy(this.ceilingColor);
       ceilingMaterial.emissive.copy(this.ceilingColor);
-      ceilingMaterial.emissiveIntensity = interpolate(start.ceilingIntensity, end.ceilingIntensity, amount) * powerFlicker;
+      ceilingMaterial.emissiveIntensity = interpolate(start.ceilingIntensity, end.ceilingIntensity, amount);
     }
     this.renderer.toneMappingExposure = interpolate(start.exposure, end.exposure, amount);
     this.setVignette(interpolate(start.vignette, end.vignette, amount));
+    const accentAmount = THREE.MathUtils.smoothstep(degradation, 0.55, 1);
+    if (this.fillLights[0]) {
+      this.fillColorA.lerpColors(this.normalFillColorA, this.cyanAccent, accentAmount);
+      this.fillLights[0].color.copy(this.fillColorA);
+    }
+    if (this.fillLights[1]) {
+      this.fillColorB.lerpColors(this.normalFillColorB, this.amberAccent, accentAmount);
+      this.fillLights[1].color.copy(this.fillColorB);
+    }
     this.coreMaterial.color.copy(this.coreColor);
     this.coreMaterial.emissive.copy(this.coreColor);
     this.coreMaterial.emissiveIntensity = interpolate(2.6, 5.2, degradation);

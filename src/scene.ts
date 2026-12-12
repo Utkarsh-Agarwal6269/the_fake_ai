@@ -16,6 +16,7 @@ export interface FacilityScene {
   primaryLight: THREE.SpotLight;
   hemisphere: THREE.HemisphereLight;
   ceilingLights: THREE.Mesh[];
+  fillLights: THREE.PointLight[];
   core: THREE.Mesh;
   orbitalRing: THREE.Mesh;
   rooms: FacilityRoom[];
@@ -277,7 +278,7 @@ function makeHiddenMessage(text: string): THREE.Mesh {
 export function createFacilityScene(aspect: number): FacilityScene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e8eef5');
-  scene.fog = new THREE.Fog('#e8eef5', 22, 72);
+  scene.fog = new THREE.FogExp2('#e8eef5', 0.006);
 
   const camera = new THREE.PerspectiveCamera(72, aspect, 0.08, 100);
   camera.position.set(0, 1.65, 12);
@@ -339,10 +340,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
     floorMaterial.roughnessMap = lowQuality ? null : textures.terrazzoRoughness;
     aluminum.bumpMap = lowQuality ? null : textures.aluminumBump;
     floorMaterial.roughness = lowQuality ? 0.48 : 0.33;
-    scene.environmentIntensity = lowQuality ? 0.16 : 0.42;
+    scene.environmentIntensity = 0.38;
     floorMaterial.metalness = lowQuality ? 0.02 : 0.08;
     aluminum.metalness = lowQuality ? 0.18 : 0.68;
-    for (const light of corridorFillLights) light.visible = !lowQuality;
     if (shadowLight) shadowLight.visible = !lowQuality;
     if (coreGlow) coreGlow.visible = !lowQuality;
     wallMaterial.needsUpdate = true;
@@ -389,9 +389,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
 
   const ceilingLights: THREE.Mesh[] = [];
   const lightMaterial = new THREE.MeshStandardMaterial({
-    color: '#fffdf5',
-    emissive: '#fffdf5',
-    emissiveIntensity: 1.75,
+    color: '#fff8ee',
+    emissive: '#fff8ee',
+    emissiveIntensity: 2.2,
     roughness: 0.25,
     metalness: 0,
   });
@@ -409,9 +409,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
     ceilingLights.push(strip);
   }
 
-  const hemisphere = new THREE.HemisphereLight('#f8fafc', '#9aa8b8', 1.28);
+  const hemisphere = new THREE.HemisphereLight('#f8fafc', '#64748b', 0.95);
   scene.add(hemisphere);
-  const fillLightA = new THREE.PointLight('#edf7ff', 14, 28, 1.5);
+  const fillLightA = new THREE.PointLight('#edf7ff', 14, 30, 1.5);
   fillLightA.position.set(0, 3.8, -1);
   scene.add(fillLightA);
   const fillLightB = new THREE.PointLight('#e4f0ff', 14, 30, 1.5);
@@ -763,6 +763,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
     primaryLight,
     hemisphere,
     ceilingLights,
+    fillLights: corridorFillLights,
     core,
     orbitalRing,
     rooms: ROOMS,

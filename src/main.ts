@@ -97,16 +97,19 @@ if (webgpuRenderer) {
   pmrem.dispose();
 }
 const environmentMap = facility.scene.environment;
-facility.scene.environmentIntensity = 0.42;
+facility.scene.environmentIntensity = 0.38;
 
 const vignetteStrength = uniform(0.2);
+const degradationPreviewStages = [0, 0.35, 0.7, 1] as const;
+let degradationPreviewIndex = -1;
 let pipeline: THREE.RenderPipeline | undefined;
 let bloomPass: ReturnType<typeof bloom> | undefined;
 if (webgpuRenderer) {
   const scenePass = pass(facility.scene, facility.camera);
-  bloomPass = bloom(scenePass, 0.3, 0.3, 0.95);
-  bloomPass.threshold.value = 0.95;
-  bloomPass.radius.value = 0.3;
+  bloomPass = bloom(scenePass, 0.22, 0.25, 1.15);
+  bloomPass.threshold.value = 1.15;
+  bloomPass.strength.value = 0.22;
+  bloomPass.radius.value = 0.25;
   const uvDistance = length(sub(screenUV, vec2(0.5, 0.5)));
   const vignette = smoothstep(0.3, 0.92, uvDistance).mul(vignetteStrength);
   const renderedOutput = renderOutput(scenePass);
@@ -121,7 +124,9 @@ const atmosphere = new AtmosphereController(
   renderer,
   facility.hemisphere,
   facility.ceilingLights,
+  facility.fillLights,
   facility.core,
+  gameState.degradation,
   (strength) => {
     vignetteStrength.value = strength;
   },
@@ -203,7 +208,7 @@ function setAdaptiveFallback(enabled: boolean): void {
   facility.scene.environment = tier === 1 ? null : environmentMap;
   renderer.shadowMap.enabled = tier !== 1;
   if (bloomPass) {
-    bloomPass.strength.value = tier === 1 ? 0 : tier === 2 ? 0.3 : 0.48;
+    bloomPass.strength.value = tier === 1 ? 0 : 0.22;
   }
 }
 
@@ -219,11 +224,11 @@ function setQualityPreset(preset: 1 | 2 | 3): void {
   } else if (preset === 2) {
     basePixelRatio = 1;
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.3;
+    if (bloomPass) bloomPass.strength.value = 0.22;
   } else {
     basePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.48;
+    if (bloomPass) bloomPass.strength.value = 0.22;
   }
   facility.setRenderingTier(preset);
   facility.scene.environment = preset === 1 ? null : environmentMap;
@@ -253,6 +258,15 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Digit2' || event.code === 'Numpad2') setQualityPreset(2);
   if (event.code === 'Digit3' || event.code === 'Numpad3') setQualityPreset(3);
   if (event.code === 'KeyM' && !event.repeat) toggleAudio();
+  if (
+    event.code === 'KeyT'
+    && !event.repeat
+    && !(event.target instanceof HTMLInputElement)
+    && !(event.target instanceof HTMLTextAreaElement)
+  ) {
+    degradationPreviewIndex += 1;
+    if (degradationPreviewIndex >= degradationPreviewStages.length) degradationPreviewIndex = -1;
+  }
 });
 
 window.addEventListener('resize', () => {
@@ -300,7 +314,12 @@ function animate(now: number): void {
       tools.refresh();
     }
   }
-  atmosphere.update(delta, gameState.degradation);
+  atmosphere.update(
+    delta,
+    degradationPreviewIndex < 0
+      ? gameState.degradation
+      : degradationPreviewStages[degradationPreviewIndex],
+  );
 
   if (telemetryElapsed >= 0.5) {
     const measuredFps = frames / telemetryElapsed;
