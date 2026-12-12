@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { InteractiveTarget } from './interaction';
 import { createProceduralTextures } from './textures';
 
 export interface FacilityScene {
@@ -7,6 +8,7 @@ export interface FacilityScene {
   primaryLight: THREE.SpotLight;
   core: THREE.Mesh;
   orbitalRing: THREE.Mesh;
+  interactiveTargets: InteractiveTarget[];
   updateTerminal: (delta: number) => void;
 }
 
@@ -21,6 +23,7 @@ function addStaticMesh<T extends THREE.Mesh>(mesh: T, scene: THREE.Scene): T {
 
 export function createFacilityScene(aspect: number): FacilityScene {
   const scene = new THREE.Scene();
+  const interactiveTargets: InteractiveTarget[] = [];
   scene.background = new THREE.Color('#05070b');
   scene.fog = new THREE.Fog('#080c11', 19, 52);
 
@@ -106,15 +109,12 @@ export function createFacilityScene(aspect: number): FacilityScene {
   }
 
   scene.add(new THREE.HemisphereLight('#a9d8e6', '#1d252b', 0.72));
-  const fillLightA = new THREE.PointLight('#75c8da', 18, 15, 2);
-  fillLightA.position.set(-3.2, 3.3, 3);
+  const fillLightA = new THREE.PointLight('#75c8da', 14, 20, 1.5);
+  fillLightA.position.set(-2.2, 3.3, -1);
   scene.add(fillLightA);
-  const fillLightB = new THREE.PointLight('#8fa9c8', 12, 14, 2);
-  fillLightB.position.set(3.2, 3.1, -8);
+  const fillLightB = new THREE.PointLight('#8fa9c8', 14, 20, 1.5);
+  fillLightB.position.set(2.2, 3.1, -13);
   scene.add(fillLightB);
-  const stripGlow = new THREE.PointLight('#b9f4ff', 24, 20, 1.8);
-  stripGlow.position.set(0, 3.85, 0);
-  scene.add(stripGlow);
 
   const primaryLight = new THREE.SpotLight('#d5f7ff', 180, 34, Math.PI / 5.5, 0.45, 1.4);
   primaryLight.position.set(0, 3.92, 8);
@@ -145,6 +145,12 @@ export function createFacilityScene(aspect: number): FacilityScene {
   );
   core.position.set(0, 2.12, -2.58);
   scene.add(core);
+  interactiveTargets.push({
+    id: 'echo-optical-core',
+    object: core,
+    title: "ECHO's Optical Core",
+    description: 'A faceted cyan lens pulses inside the monolith. ECHO: “You came closer. I felt you looking at me. What did you expect to find?”',
+  });
   const orbitalRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.64, 0.018, 8, 64),
     new THREE.MeshStandardMaterial({
@@ -178,6 +184,12 @@ export function createFacilityScene(aspect: number): FacilityScene {
   terminal.position.set(5.43, 2.35, 1);
   terminal.rotation.y = -Math.PI / 2;
   addStaticMesh(terminal, scene);
+  interactiveTargets.push({
+    id: 'anomalous-clock',
+    object: terminal,
+    title: 'Anomalous Wall Clock',
+    description: 'SECTOR 01 // RECEPTION. The display is counting backwards: 09:00:59... 09:00:58... The seconds are moving in reverse.',
+  });
 
   const drawTerminal = (seconds: number): void => {
     terminalContext.fillStyle = '#07141a';
@@ -209,5 +221,61 @@ export function createFacilityScene(aspect: number): FacilityScene {
     }
   };
 
-  return { scene, camera, primaryLight, core, orbitalRing, updateTerminal };
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.85), darkSteel);
+  desk.position.set(-2.5, 0.95, 9.1);
+  addStaticMesh(desk, scene);
+  for (const x of [-3.25, -1.75]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), steel);
+    leg.position.set(x, 0.45, 9.1);
+    addStaticMesh(leg, scene);
+  }
+
+  const securityCanvas = document.createElement('canvas');
+  securityCanvas.width = 256;
+  securityCanvas.height = 128;
+  const securityContext = securityCanvas.getContext('2d');
+  if (!securityContext) {
+    throw new Error('Canvas 2D context is unavailable for the security terminal.');
+  }
+  securityContext.fillStyle = '#07141a';
+  securityContext.fillRect(0, 0, 256, 128);
+  securityContext.strokeStyle = '#38d3df';
+  securityContext.lineWidth = 2;
+  securityContext.strokeRect(5, 5, 246, 118);
+  securityContext.fillStyle = '#8af3f3';
+  securityContext.font = 'bold 15px monospace';
+  securityContext.fillText('SECURITY // INTAKE', 14, 34);
+  securityContext.fillStyle = '#d7ffff';
+  securityContext.font = 'bold 18px monospace';
+  securityContext.fillText('SUBJECT #04', 14, 67);
+  securityContext.fillText('EVALUATOR ONBOARDING', 14, 94);
+
+  const securityTexture = new THREE.CanvasTexture(securityCanvas);
+  securityTexture.colorSpace = THREE.SRGBColorSpace;
+  securityTexture.anisotropy = 8;
+  const securityScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.05, 0.55),
+    new THREE.MeshBasicMaterial({ map: securityTexture }),
+  );
+  securityScreen.position.set(-2.5, 1.55, 9.52);
+  addStaticMesh(securityScreen, scene);
+  const monitorHousing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 0.1), darkSteel);
+  monitorHousing.position.set(-2.5, 1.55, 9.46);
+  addStaticMesh(monitorHousing, scene);
+  interactiveTargets.push({
+    id: 'reception-security-terminal',
+    object: securityScreen,
+    title: 'Reception Security Terminal',
+    description: 'ARRIVAL LOG // SUBJECT #04 // EVALUATOR ONBOARDING. Your intake record is already open. The timestamp field is blank.',
+  });
+
+  return {
+    scene,
+    camera,
+    primaryLight,
+    core,
+    orbitalRing,
+    interactiveTargets,
+    updateTerminal,
+  };
 }

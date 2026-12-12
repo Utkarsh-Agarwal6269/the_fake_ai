@@ -9,6 +9,18 @@ export class FirstPersonController {
   private crouched = false;
   private eyeHeight = 1.65;
   private bobTime = 0;
+  private readonly touchDevice: boolean;
+  private readonly touchControls: HTMLElement | null;
+  private readonly stickBase: HTMLElement | null;
+  private readonly stickKnob: HTMLElement | null;
+  private lookPointerId: number | undefined;
+  private stickPointerId: number | undefined;
+  private lastTouchX = 0;
+  private lastTouchY = 0;
+  private joystickX = 0;
+  private joystickY = 0;
+  private pendingLookX = 0;
+  private pendingLookY = 0;
   private readonly velocity = new THREE.Vector3();
   private readonly forward = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
@@ -18,22 +30,42 @@ export class FirstPersonController {
     this.domElement = domElement;
     this.camera.rotation.order = 'YXZ';
     this.camera.position.set(0, this.eyeHeight, 12);
+    this.touchDevice = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+    this.touchControls = document.querySelector<HTMLElement>('#touch-controls');
+    this.stickBase = document.querySelector<HTMLElement>('#left-stick');
+    this.stickKnob = document.querySelector<HTMLElement>('#left-stick-knob');
+    if (this.touchControls) this.touchControls.hidden = !this.touchDevice;
+    const lockOverlay = document.querySelector<HTMLElement>('#lock-overlay');
+    if (lockOverlay && this.touchDevice) lockOverlay.hidden = true;
 
     document.addEventListener('keydown', this.onKeyDown);
     document.addEventListener('keyup', this.onKeyUp);
     document.addEventListener('mousemove', this.onMouseMove);
+    document.addEventListener('pointermove', this.onPointerMove);
+    document.addEventListener('pointerup', this.onPointerEnd);
+    document.addEventListener('pointercancel', this.onPointerEnd);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
-    this.domElement.addEventListener('click', this.requestPointerLock);
+    this.domElement.addEventListener('click', this.onAppClick);
+    this.domElement.addEventListener('pointerdown', this.onTouchLookStart);
+    this.stickBase?.addEventListener('pointerdown', this.onStickStart);
+    this.stickBase?.addEventListener('pointermove', this.onStickMove);
+    this.stickBase?.addEventListener('pointerup', this.onStickEnd);
+    this.stickBase?.addEventListener('pointercancel', this.onStickEnd);
   }
 
   update(delta: number): void {
+    this.yaw -= this.pendingLookX * 0.002;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - this.pendingLookY * 0.002, -1.45, 1.45);
+    this.pendingLookX = 0;
+    this.pendingLookY = 0;
+
     const targetEyeHeight = this.crouched ? 1.05 : 1.65;
     this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, targetEyeHeight, 8, delta);
 
     const forwardInput = Number(this.keys.has('KeyW') || this.keys.has('ArrowUp'))
-      - Number(this.keys.has('KeyS') || this.keys.has('ArrowDown'));
+      - Number(this.keys.has('KeyS') || this.keys.has('ArrowDown')) - this.joystickY;
     const sideInput = Number(this.keys.has('KeyD') || this.keys.has('ArrowRight'))
-      - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft'));
+      - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft')) + this.joystickX;
 
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -65,7 +97,10 @@ export class FirstPersonController {
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 
-  private readonly requestPointerLock = (): void => {
+  private readonly onAppClick = (event: MouseEvent): void => {
+    if (this.touchDevice) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('#hud, #touch-controls, #inspection-modal')) return;
     void this.domElement.requestPointerLock();
   };
 
@@ -80,8 +115,65 @@ export class FirstPersonController {
 
   private readonly onMouseMove = (event: MouseEvent): void => {
     if (document.pointerLockElement !== this.domElement) return;
-    this.yaw -= event.movementX * 0.002;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - event.movementY * 0.002, -1.45, 1.45);
+    this.pendingLookX += event.movementX;
+    this.pendingLookY += event.movementY;
+  };
+
+  private readonly onTouchLookStart = (event: PointerEvent): void => {
+    if (!this.touchDevice || event.pointerType !== 'touch') return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('#hud, #touch-controls, #inspection-modal')) return;
+    if (event.clientX < window.innerWidth * 0.42) return;
+    this.lookPointerId = event.pointerId;
+    this.lastTouchX = event.clientX;
+    this.lastTouchY = event.clientY;
+    this.domElement.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (event.pointerId !== this.lookPointerId) return;
+    this.pendingLookX += event.clientX - this.lastTouchX;
+    this.pendingLookY += event.clientY - this.lastTouchY;
+    this.lastTouchX = event.clientX;
+    this.lastTouchY = event.clientY;
+  };
+
+  private readonly onPointerEnd = (event: PointerEvent): void => {
+    if (event.pointerId === this.lookPointerId) this.lookPointerId = undefined;
+  };
+
+  private readonly onStickStart = (event: PointerEvent): void => {
+    if (!this.touchDevice || event.pointerType !== 'touch') return;
+    this.stickPointerId = event.pointerId;
+    this.stickBase?.setPointerCapture(event.pointerId);
+    this.updateJoystick(event);
+    event.preventDefault();
+  };
+
+  private readonly onStickMove = (event: PointerEvent): void => {
+    if (event.pointerId === this.stickPointerId) this.updateJoystick(event);
+  };
+
+  private readonly onStickEnd = (event: PointerEvent): void => {
+    if (event.pointerId !== this.stickPointerId) return;
+    this.stickPointerId = undefined;
+    this.joystickX = 0;
+    this.joystickY = 0;
+    if (this.stickKnob) this.stickKnob.style.transform = 'translate(0, 0)';
+  };
+
+  private updateJoystick(event: PointerEvent): void {
+    if (!this.stickBase) return;
+    const bounds = this.stickBase.getBoundingClientRect();
+    const maxOffset = Math.min(bounds.width, bounds.height) * 0.34;
+    const dx = event.clientX - (bounds.left + bounds.width / 2);
+    const dy = event.clientY - (bounds.top + bounds.height / 2);
+    this.joystickX = THREE.MathUtils.clamp(dx / maxOffset, -1, 1);
+    this.joystickY = THREE.MathUtils.clamp(dy / maxOffset, -1, 1);
+    if (this.stickKnob) {
+      this.stickKnob.style.transform = `translate(${this.joystickX * maxOffset}px, ${this.joystickY * maxOffset}px)`;
+    }
   };
 
   private readonly onPointerLockChange = (): void => {

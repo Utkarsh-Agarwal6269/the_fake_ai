@@ -24,6 +24,7 @@
 
       body { background: #05070b; }
       canvas { display: block; width: 100%; height: 100%; }
+      #app { touch-action: none; }
 
       #hud {
         position: fixed;
@@ -41,6 +42,15 @@
 
       #hud strong { color: #70e8f4; font-weight: 500; }
       #presets { color: #82949e; }
+      [hidden] { display: none !important; }
+      #volume-control {
+        width: 78px;
+        height: 12px;
+        margin-left: 5px;
+        accent-color: #70e8f4;
+        vertical-align: middle;
+        pointer-events: auto;
+      }
 
       #crosshair {
         position: fixed;
@@ -96,6 +106,129 @@
       }
 
       #lock-overlay[hidden] { display: none; }
+
+      #interaction-prompt {
+        position: fixed;
+        z-index: 3;
+        bottom: 132px;
+        left: 50%;
+        padding: 9px 14px;
+        border: 1px solid rgb(112 232 244 / 40%);
+        background: rgb(5 10 15 / 82%);
+        color: #bcecf0;
+        font: 12px "Consolas", "Courier New", monospace;
+        letter-spacing: 0.06em;
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+
+      #inspection-modal {
+        position: fixed;
+        z-index: 10;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgb(2 5 9 / 76%);
+      }
+
+      #inspection-card {
+        width: min(540px, 100%);
+        padding: 24px;
+        border: 1px solid rgb(112 232 244 / 38%);
+        background: #091117;
+        box-shadow: 0 18px 70px rgb(0 0 0 / 55%);
+      }
+
+      #inspection-title {
+        margin: 0 0 18px;
+        color: #82eff6;
+        font: 16px "Consolas", "Courier New", monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      #inspection-body {
+        margin: 0;
+        color: #d3e2e7;
+        font-size: 15px;
+        line-height: 1.7;
+        white-space: pre-line;
+      }
+
+      #inspection-close {
+        margin-top: 22px;
+        padding: 9px 16px;
+        border: 1px solid rgb(112 232 244 / 46%);
+        background: #112129;
+        color: #d7faff;
+        font: 12px "Consolas", "Courier New", monospace;
+        cursor: pointer;
+      }
+
+      #touch-controls {
+        position: fixed;
+        z-index: 4;
+        inset: 0;
+        pointer-events: none;
+        touch-action: none;
+      }
+
+      #left-stick {
+        position: absolute;
+        bottom: 28px;
+        left: 25px;
+        width: 116px;
+        height: 116px;
+        border: 1px solid rgb(196 239 243 / 30%);
+        border-radius: 50%;
+        background: rgb(8 19 25 / 38%);
+        pointer-events: auto;
+        touch-action: none;
+      }
+
+      #left-stick::after {
+        position: absolute;
+        inset: 37px;
+        border: 1px solid rgb(196 239 243 / 18%);
+        border-radius: 50%;
+        content: "";
+      }
+
+      #left-stick-knob {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 42px;
+        height: 42px;
+        border: 1px solid rgb(170 241 247 / 56%);
+        border-radius: 50%;
+        background: rgb(76 148 158 / 55%);
+        transform: translate(0, 0);
+        margin: -21px 0 0 -21px;
+      }
+
+      #inspect-button {
+        position: absolute;
+        right: 24px;
+        bottom: 48px;
+        min-width: 88px;
+        padding: 13px 15px;
+        border: 1px solid rgb(112 232 244 / 50%);
+        border-radius: 4px;
+        background: rgb(8 19 25 / 72%);
+        color: #d7faff;
+        font: 12px "Consolas", "Courier New", monospace;
+        letter-spacing: 0.1em;
+        pointer-events: auto;
+        touch-action: none;
+      }
+
+      @media (pointer: coarse) {
+        #subtitle { bottom: 165px; font-size: 13px; }
+        #interaction-prompt { bottom: 130px; }
+        #hud { top: 12px; left: 12px; font-size: 10px; }
+      }
     </style>
   </head>
   <body>
@@ -104,11 +237,24 @@
         <div>FPS <strong id="fps">--</strong> &nbsp; FRAME <strong id="frame-time">-- ms</strong></div>
         <div>RENDERER <strong id="renderer-name">INITIALIZING</strong></div>
         <div>QUALITY <strong id="quality-name">2 — LAPTOP BALANCED</strong></div>
+        <div>AUDIO <strong id="audio-state">ON [M]</strong><input id="volume-control" type="range" min="0" max="1" step="0.05" aria-label="Ambience volume" /></div>
         <div id="presets">[1] Android / Low &nbsp; [2] Laptop Balanced &nbsp; [3] PC Ultra</div>
       </div>
       <div id="crosshair" aria-hidden="true"></div>
+      <div id="interaction-prompt" hidden>[E] Inspect</div>
       <div id="subtitle">ECHO: “Good morning. Welcome to the facility. I have been informed that you're expected. I've been looking forward to meeting you.”</div>
       <div id="lock-overlay"><span>Click to enter<br />WASD / Mouse · Shift sprint · C crouch</span></div>
+      <div id="touch-controls" hidden>
+        <div id="left-stick" aria-label="Movement joystick"><div id="left-stick-knob"></div></div>
+        <button id="inspect-button" type="button">INSPECT</button>
+      </div>
+      <div id="inspection-modal" role="dialog" aria-modal="true" aria-labelledby="inspection-title" hidden>
+        <article id="inspection-card">
+          <h1 id="inspection-title"></h1>
+          <p id="inspection-body"></p>
+          <button id="inspection-close" type="button">CLOSE</button>
+        </article>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

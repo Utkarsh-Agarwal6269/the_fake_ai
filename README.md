@@ -1,6 +1,6 @@
-# THE FAKE AI — Phase 0
+# THE FAKE AI — Phases 0–2
 
-A first-person psychological sci-fi thriller benchmark and rendering foundation, built with Three.js, TypeScript, and Vite. Phase 0 establishes ECHO's reception and corridor, first-person movement, procedural materials, quality presets, and a live performance HUD.
+A first-person psychological sci-fi thriller benchmark and rendering foundation, built with Three.js, TypeScript, and Vite. The reception and corridor now include first-person evidence inspection, ECHO responses, procedural facility ambience, touch controls, and persistent settings and evidence.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite and click the viewport to lock the pointer.
+Open the local URL printed by Vite. Click the viewport to lock the pointer on desktop; tap to look and use the on-screen controls on touch devices. Ambient audio starts after the first click or tap.
 
 ## Controls
 
@@ -17,8 +17,12 @@ Open the local URL printed by Vite and click the viewport to lock the pointer.
 - Mouse: look around
 - `Shift`: sprint
 - `C`: toggle crouch
+- `E` or click while looking at a highlighted object: inspect
+- `M`: mute or unmute facility ambience
 - `1` / `2` / `3`: switch quality preset
 - `Esc`: release the pointer
+
+Touch devices show a left movement stick, right-side drag look, and an inspect button. Settings and inspected evidence are saved locally in the browser.
 
 ## Quality presets
 
