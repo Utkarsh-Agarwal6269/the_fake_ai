@@ -1,33 +1,26 @@
-# THE FAKE AI — Phases 0–2
+# THE FAKE AI — Milestone 1
 
-A first-person psychological sci-fi thriller benchmark and rendering foundation, built with Three.js, TypeScript, and Vite. The reception and corridor now include first-person evidence inspection, ECHO responses, procedural facility ambience, touch controls, and persistent settings and evidence.
+A first-person psychological sci-fi thriller prototype built with Three.js r187, TypeScript, and Vite. Explore the bright Act I facility, investigate anomalies with the camera and tablet, and communicate with the persistent, rule-based ECHO dialogue engine.
 
 ## Run locally
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Click the viewport to lock the pointer on desktop; tap to look and use the on-screen controls on touch devices. Ambient audio starts after the first click or tap.
+Click the viewport to lock the mouse. Quality settings, visited sectors, evidence, photographs, dialogue, and behavioural state are saved in browser storage.
 
 ## Controls
 
-- `WASD` or arrow keys: move
-- Mouse: look around
-- `Shift`: sprint
-- `C`: toggle crouch
-- `E` or click while looking at a highlighted object: inspect
-- `M`: mute or unmute facility ambience
-- `1` / `2` / `3`: switch quality preset
-- `Esc`: release the pointer
+- `WASD` / arrows: move; mouse: look; `Shift`: sprint; `Ctrl`: crouch
+- `E` or click while looking at an object: interact
+- `Tab`: investigation tablet; `F`: anomaly camera (click to capture)
+- `C` or `V`: ECHO communications; `M`: mute ambience
+- `1` / `2` / `3`: quality preset; `FPS`: toggle performance readout
 
-Touch devices show a left movement stick, right-side drag look, and an inspect button. Settings and inspected evidence are saved locally in the browser.
+Touch devices show a movement stick, touch-look, and on-screen interaction, tablet, camera, and comms buttons.
 
-## Quality presets
+## GitHub Pages
 
-- `1` — Android / Low: reduced resolution, shadows and bloom disabled
-- `2` — Laptop Balanced: native resolution, cached 2048px shadows, subtle bloom
-- `3` — PC Ultra: up to 1.5x device pixel ratio, cached 2048px shadows, stronger bloom
-
-The defaults prioritize a stable 60 FPS on integrated graphics. Performance varies with browser and driver.
+Pushes to `main` build and deploy the site through `.github/workflows/deploy.yml`.

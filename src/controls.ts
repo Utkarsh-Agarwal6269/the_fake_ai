@@ -1,8 +1,18 @@
 import * as THREE from 'three';
 
+export interface WalkableArea {
+  roomId: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  isRoom: boolean;
+}
+
 export class FirstPersonController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly domElement: HTMLElement;
+  private readonly walkableAreas: WalkableArea[];
   private readonly keys = new Set<string>();
   private yaw = 0;
   private pitch = 0;
@@ -24,12 +34,15 @@ export class FirstPersonController {
   private readonly velocity = new THREE.Vector3();
   private readonly forward = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
+  private currentRoomId = 'sector-01';
 
-  constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
+  constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement, walkableAreas: WalkableArea[]) {
     this.camera = camera;
     this.domElement = domElement;
+    this.walkableAreas = walkableAreas;
     this.camera.rotation.order = 'YXZ';
     this.camera.position.set(0, this.eyeHeight, 12);
+    this.currentRoomId = this.getRoomId();
     this.touchDevice = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
     this.touchControls = document.querySelector<HTMLElement>('#touch-controls');
     this.stickBase = document.querySelector<HTMLElement>('#left-stick');
@@ -78,35 +91,64 @@ export class FirstPersonController {
     if (moving) this.velocity.normalize();
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const speed = this.crouched ? 1.45 : sprinting ? 5.3 : 3.2;
-    const nextX = THREE.MathUtils.clamp(
-      this.camera.position.x + this.velocity.x * speed * delta,
-      -5.05,
-      5.05,
-    );
-    const nextZ = THREE.MathUtils.clamp(
-      this.camera.position.z + this.velocity.z * speed * delta,
-      -15.25,
-      15.25,
-    );
+    const currentX = this.camera.position.x;
+    const currentZ = this.camera.position.z;
+    const nextX = currentX + this.velocity.x * speed * delta;
+    const nextZ = currentZ + this.velocity.z * speed * delta;
+    if (this.canOccupy(nextX, nextZ)) {
+      this.camera.position.x = nextX;
+      this.camera.position.z = nextZ;
+    } else if (this.canOccupy(nextX, currentZ)) {
+      this.camera.position.x = nextX;
+    } else if (this.canOccupy(currentX, nextZ)) {
+      this.camera.position.z = nextZ;
+    }
 
-    this.camera.position.x = nextX;
-    this.camera.position.z = nextZ;
+    this.currentRoomId = this.getRoomId();
     if (moving) this.bobTime += delta * (sprinting ? 13 : 9);
     const headBob = moving ? Math.sin(this.bobTime) * (this.crouched ? 0.012 : 0.026) : 0;
     this.camera.position.y = this.eyeHeight + headBob;
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 
+  getCurrentRoomId(): string {
+    return this.currentRoomId;
+  }
+
+  private canOccupy(x: number, z: number): boolean {
+    const radius = 0.32;
+    return this.walkableAreas.some((area) =>
+      x >= area.minX + radius
+      && x <= area.maxX - radius
+      && z >= area.minZ + radius
+      && z <= area.maxZ - radius,
+    );
+  }
+
+  private getRoomId(): string {
+    const room = this.walkableAreas.find((area) =>
+      area.isRoom
+      && this.camera.position.x >= area.minX
+      && this.camera.position.x <= area.maxX
+      && this.camera.position.z >= area.minZ
+      && this.camera.position.z <= area.maxZ,
+    );
+    return room?.roomId ?? this.currentRoomId;
+  }
+
   private readonly onAppClick = (event: MouseEvent): void => {
     if (this.touchDevice) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('#hud, #touch-controls, #inspection-modal')) return;
+    if (target instanceof Element
+      && target.closest('#tool-badges, #fps-toggle, #touch-controls, #tablet-panel, #comms-panel, #interaction-modal')) return;
     void this.domElement.requestPointerLock();
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     this.keys.add(event.code);
-    if (event.code === 'KeyC' && !event.repeat) this.crouched = !this.crouched;
+    if ((event.code === 'ControlLeft' || event.code === 'ControlRight') && !event.repeat) {
+      this.crouched = !this.crouched;
+    }
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
@@ -122,7 +164,8 @@ export class FirstPersonController {
   private readonly onTouchLookStart = (event: PointerEvent): void => {
     if (!this.touchDevice || event.pointerType !== 'touch') return;
     const target = event.target;
-    if (!(target instanceof Element) || target.closest('#hud, #touch-controls, #inspection-modal')) return;
+    if (!(target instanceof Element)
+      || target.closest('#tool-badges, #fps-toggle, #touch-controls, #tablet-panel, #comms-panel, #interaction-modal')) return;
     if (event.clientX < window.innerWidth * 0.42) return;
     this.lookPointerId = event.pointerId;
     this.lastTouchX = event.clientX;
