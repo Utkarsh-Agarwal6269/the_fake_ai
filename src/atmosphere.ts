@@ -47,10 +47,10 @@ function keyframe(
 }
 
 const KEYFRAMES = [
-  keyframe(0, '#e8eef5', 0.006, '#f8fafc', '#64748b', 0.95, '#fff8ee', 2.2, 1, 0.12, '#56d9e8'),
-  keyframe(0.35, '#dce6ee', 0.012, '#e5eef7', '#718196', 0.78, '#e7f1f5', 1.8, 0.94, 0.18, '#53c6d9'),
-  keyframe(0.7, '#607987', 0.02, '#a7c7d2', '#435d6b', 0.58, '#c56b54', 1.45, 0.86, 0.28, '#f15b62'),
-  keyframe(1, '#192b38', 0.028, '#8eb8c6', '#344957', 0.42, '#962c45', 1.15, 0.76, 0.38, '#ff354f'),
+  keyframe(0, '#080d16', 0.016, '#27384b', '#080d16', 0.48, '#ffdda8', 1.55, 1.05, 0.2, '#56d9e8'),
+  keyframe(0.35, '#10202d', 0.017, '#294655', '#09121d', 0.42, '#e9bd89', 1.35, 0.98, 0.24, '#53c6d9'),
+  keyframe(0.7, '#18212b', 0.02, '#384956', '#10121c', 0.36, '#a75548', 1.2, 0.88, 0.3, '#f15b62'),
+  keyframe(1, '#170f19', 0.024, '#40333c', '#100b13', 0.3, '#8f263b', 1.05, 0.78, 0.38, '#ff354f'),
 ];
 
 function interpolate(from: number, to: number, amount: number): number {
@@ -73,9 +73,9 @@ export class AtmosphereController {
   private readonly coreColor = new THREE.Color();
   private readonly fillColorA = new THREE.Color();
   private readonly fillColorB = new THREE.Color();
-  private readonly normalFillColorA = new THREE.Color('#edf7ff');
-  private readonly normalFillColorB = new THREE.Color('#e4f0ff');
-  private readonly cyanAccent = new THREE.Color('#55dce8');
+  private readonly normalFillColorA = new THREE.Color('#8ba8bb');
+  private readonly normalFillColorB = new THREE.Color('#9cabb7');
+  private readonly cyanAccent = new THREE.Color('#38bdf8');
   private readonly lockdownAccent = new THREE.Color('#f43f5e');
   private currentDegradation = 0;
   private rangeIndex = 0;

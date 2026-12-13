@@ -425,8 +425,8 @@ function makeAtriumFloorGeometry(): THREE.ShapeGeometry {
 
 export function createFacilityScene(aspect: number): FacilityScene {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#e8eef5');
-  scene.fog = new THREE.FogExp2('#e8eef5', 0.006);
+  scene.background = new THREE.Color('#080d16');
+  scene.fog = new THREE.FogExp2('#080d16', 0.016);
 
   const camera = new THREE.PerspectiveCamera(72, aspect, 0.08, 100);
   camera.position.set(0, 1.65, 12);
@@ -467,21 +467,21 @@ export function createFacilityScene(aspect: number): FacilityScene {
     roughness: 0.32,
   });
   const ceilingMaterial = new THREE.MeshStandardMaterial({
-    color: '#f1f5f9',
-    roughness: 0.82,
-    metalness: 0.02,
+    color: '#141b29',
+    roughness: 0.76,
+    metalness: 0.12,
   });
   const darkMetal = new THREE.MeshStandardMaterial({
-    color: '#303b49',
+    color: '#141b29',
     metalness: 0.72,
-    roughness: 0.31,
+    roughness: 0.28,
   });
   const glassMaterial = new THREE.MeshStandardMaterial({
     color: '#0284c7',
-    metalness: 0.08,
-    roughness: 0.14,
+    metalness: 0.16,
+    roughness: 0.18,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.25,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -495,7 +495,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
     floorMaterial.roughnessMap = lowQuality ? null : textures.terrazzoRoughness;
     aluminum.bumpMap = lowQuality ? null : textures.aluminumBump;
     floorMaterial.roughness = lowQuality ? 0.48 : 0.33;
-    scene.environmentIntensity = 0.38;
+    scene.environmentIntensity = 0.22;
     floorMaterial.metalness = lowQuality ? 0.02 : 0.08;
     aluminum.metalness = lowQuality ? 0.18 : 0.68;
     if (shadowLight) shadowLight.visible = !lowQuality;
@@ -537,7 +537,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
     textureWidth: reflectionWidth,
     textureHeight: reflectionHeight,
     multisample: 0,
-    color: '#b8c5cc',
+    color: '#111827',
   });
   webglReflector.rotation.x = -Math.PI / 2;
   webglReflector.position.set(0, 0.004, 7);
@@ -566,12 +566,11 @@ export function createFacilityScene(aspect: number): FacilityScene {
   scene.add(webgpuReflector);
 
   const terrazzoOverlayMaterial = new THREE.MeshStandardMaterial({
-    map: textures.terrazzoColor,
-    roughnessMap: textures.terrazzoRoughness,
-    roughness: 0.19,
-    metalness: 0.12,
+    color: '#111827',
+    roughness: 0.16,
+    metalness: 0.32,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.82,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -604,9 +603,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
   };
 
   const cofferMaterial = new THREE.MeshStandardMaterial({
-    color: '#334155',
-    metalness: 0.62,
-    roughness: 0.34,
+    color: '#141b29',
+    metalness: 0.78,
+    roughness: 0.25,
   });
   for (let x = -3.2; x <= 3.2; x += 1.6) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 6.5), cofferMaterial);
@@ -617,6 +616,22 @@ export function createFacilityScene(aspect: number): FacilityScene {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.09, 0.07), cofferMaterial);
     beam.position.set(0, 8.61, z);
     addStaticMesh(beam, scene, true);
+  }
+  const warmCofferMaterial = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.6,
+    roughness: 0.32,
+  });
+  for (const x of [-2.4, -0.8, 0.8, 2.4]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.025, 6), warmCofferMaterial);
+    strip.position.set(x, 8.53, 2.15);
+    addStaticMesh(strip, scene);
+  }
+  for (const z of [-0.4, 1, 2.3, 3.6, 4.9]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(6, 0.025, 0.035), warmCofferMaterial);
+    strip.position.set(0, 8.53, z);
+    addStaticMesh(strip, scene);
   }
 
   const shaftMaterial = new THREE.MeshBasicMaterial({
@@ -754,9 +769,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
 
   const ceilingLights: THREE.Mesh[] = [];
   const lightMaterial = new THREE.MeshStandardMaterial({
-    color: '#fff8ee',
-    emissive: '#fff8ee',
-    emissiveIntensity: 2.2,
+    color: '#ffdda8',
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.65,
     roughness: 0.25,
     metalness: 0,
   });
@@ -776,44 +791,71 @@ export function createFacilityScene(aspect: number): FacilityScene {
 
   const hemisphere = new THREE.HemisphereLight('#f8fafc', '#64748b', 0.95);
   scene.add(hemisphere);
-  const fillLightA = new THREE.PointLight('#edf7ff', 14, 30, 1.5);
+  const fillLightA = new THREE.PointLight('#8ba8bb', 8, 30, 1.5);
   fillLightA.position.set(0, 3.8, -1);
   scene.add(fillLightA);
-  const fillLightB = new THREE.PointLight('#e4f0ff', 14, 30, 1.5);
+  const fillLightB = new THREE.PointLight('#9cabb7', 7, 30, 1.5);
   fillLightB.position.set(0, 3.8, -28);
   scene.add(fillLightB);
   corridorFillLights = [fillLightA, fillLightB];
 
-  for (const [x, z] of [[-4.3, 5], [4.1, 5], [-4.3, 15]]) {
+  const planterMaterial = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.42,
+    roughness: 0.34,
+  });
+  const leafMaterials = [
+    new THREE.MeshStandardMaterial({ color: '#064e3b', roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: '#065f46', roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.76 }),
+  ];
+  for (const [x, z, floorY] of [
+    [-4.3, 5, 0],
+    [4.1, 5, 0],
+    [-4.3, 15, 0],
+    [-4.3, 1.2, 4.5],
+    [4.3, 1.2, 4.5],
+  ]) {
     const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.46, 0.55, 10),
-      new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.72 }),
+      new THREE.BoxGeometry(1.05, 0.38, 0.72),
+      planterMaterial,
     );
-    pot.position.set(x, 0.28, z);
+    pot.position.set(x, floorY + 0.2, z);
     addStaticMesh(pot, scene, true);
-    for (let leaf = 0; leaf < 5; leaf += 1) {
+    for (let leaf = 0; leaf < 9; leaf += 1) {
+      const angle = leaf * 2.399;
+      const radius = 0.12 + (leaf % 3) * 0.08;
       const frond = new THREE.Mesh(
-        new THREE.ConeGeometry(0.12, 1.15, 5),
-        new THREE.MeshStandardMaterial({ color: leaf % 2 ? '#16a34a' : '#22c55e', roughness: 0.78 }),
+        new THREE.SphereGeometry(1, 8, 6),
+        leafMaterials[leaf % leafMaterials.length],
       );
-      frond.position.set(x + Math.sin(leaf * 1.25) * 0.28, 0.94, z + Math.cos(leaf * 1.25) * 0.25);
-      frond.rotation.z = Math.sin(leaf * 1.25) * 0.3;
+      frond.scale.set(0.105, 0.42 + (leaf % 2) * 0.1, 0.14);
+      frond.position.set(x + Math.sin(angle) * radius, floorY + 0.66, z + Math.cos(angle) * radius);
+      frond.rotation.z = Math.sin(angle) * 0.42;
+      frond.rotation.x = Math.cos(angle) * 0.34;
       addStaticMesh(frond, scene);
     }
   }
 
-  const elevatorFrame = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.75, roughness: 0.28 });
-  for (const floorY of [-4.5, 4.5]) {
-    const railHeight = 1.05;
+  const elevatorFrame = new THREE.MeshStandardMaterial({ color: '#141b29', metalness: 0.78, roughness: 0.25 });
+  const balconyGlassMaterial = glassMaterial.clone();
+  for (const floorY of [-4.5, 0, 4.5]) {
+    const guardY = floorY + 0.56;
     for (const x of [-2.15, 2.15]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, railHeight, 4.3), elevatorFrame);
-      rail.position.set(x, floorY + railHeight / 2, 2.12);
-      addStaticMesh(rail, scene);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.02, 4.3), balconyGlassMaterial);
+      panel.position.set(x, guardY, 2.12);
+      addStaticMesh(panel, scene);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.065, 4.3), darkMetal);
+      cap.position.set(x, floorY + 1.08, 2.12);
+      addStaticMesh(cap, scene);
     }
     for (const z of [-0.03, 4.27]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(4.3, railHeight, 0.07), elevatorFrame);
-      rail.position.set(0, floorY + railHeight / 2, z);
-      addStaticMesh(rail, scene);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(4.3, 1.02, 0.035), balconyGlassMaterial);
+      panel.position.set(0, guardY, z);
+      addStaticMesh(panel, scene);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.065, 0.075), darkMetal);
+      cap.position.set(0, floorY + 1.08, z);
+      addStaticMesh(cap, scene);
     }
   }
   for (const [x, z] of [[-0.9, 11], [0.9, 11], [-0.9, 13], [0.9, 13]]) {
@@ -952,6 +994,32 @@ export function createFacilityScene(aspect: number): FacilityScene {
   lowerServerMonoliths.instanceMatrix.needsUpdate = true;
   lowerServerMonoliths.computeBoundingSphere();
   scene.add(lowerServerMonoliths);
+  const lowerServerLeds = new THREE.InstancedMesh(
+    serverLeds.geometry,
+    serverLedMaterial,
+    12,
+  );
+  lowerServerLeds.matrixAutoUpdate = false;
+  const lowerLedTransform = new THREE.Object3D();
+  let lowerLedIndex = 0;
+  for (const z of [-40.1, -35.9]) {
+    for (const x of [-2.25, 0, 2.25]) {
+      for (const side of [-1, 1]) {
+        lowerLedTransform.position.set(x + side * 0.24, -5.68, z + 0.42);
+        lowerLedTransform.updateMatrix();
+        lowerServerLeds.setMatrixAt(lowerLedIndex, lowerLedTransform.matrix);
+        lowerServerLeds.setColorAt(
+          lowerLedIndex,
+          lowerLedIndex % 2 === 0 ? new THREE.Color('#38bdf8') : new THREE.Color('#f59e0b'),
+        );
+        lowerLedIndex += 1;
+      }
+    }
+  }
+  lowerServerLeds.instanceMatrix.needsUpdate = true;
+  if (lowerServerLeds.instanceColor) lowerServerLeds.instanceColor.needsUpdate = true;
+  lowerServerLeds.computeBoundingSphere();
+  scene.add(lowerServerLeds);
   const chasmGlow = new THREE.PointLight('#38bdf8', 16, 10, 1.7);
   chasmGlow.position.set(-1.6, -9.1, -38);
   scene.add(chasmGlow);
@@ -975,7 +1043,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
   bridgeGlass.position.set(0, -4.48, -38);
   addStaticMesh(bridgeGlass, scene);
   const bridgeRailMaterial = new THREE.MeshStandardMaterial({
-    color: '#94a3b8',
+    color: '#141b29',
     metalness: 0.72,
     roughness: 0.26,
   });
@@ -990,7 +1058,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
     }
   }
 
-  const boothMaterial = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.42, metalness: 0.08 });
+  const boothMaterial = new THREE.MeshStandardMaterial({ color: '#263244', roughness: 0.42, metalness: 0.22 });
   for (const x of [-5.4, 0, 5.4]) {
     const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.55, 2.2), boothMaterial);
     booth.position.set(x, 5.78, -13.5);
@@ -1005,13 +1073,13 @@ export function createFacilityScene(aspect: number): FacilityScene {
   for (const x of [-7.1, 7.1]) {
     const railing = new THREE.Mesh(
       new THREE.BoxGeometry(0.06, 1.1, 20),
-      new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.72, roughness: 0.25 }),
+      darkMetal,
     );
     railing.position.set(x, 5.05, -14.5);
     addStaticMesh(railing, scene);
   }
 
-  const primaryLight = new THREE.SpotLight('#fff1d2', 120, 35, 0.92, 0.45, 1.4);
+  const primaryLight = new THREE.SpotLight('#fcd38d', 96, 35, 0.92, 0.45, 1.4);
   primaryLight.position.set(0, 8.35, 2.12);
   primaryLight.target.position.set(-5.3, 1.6, 8.6);
   primaryLight.castShadow = true;
@@ -1163,10 +1231,11 @@ export function createFacilityScene(aspect: number): FacilityScene {
   securityTexture.colorSpace = THREE.SRGBColorSpace;
   securityTexture.anisotropy = 8;
   const securityScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.05, 0.55),
+    new THREE.PlaneGeometry(0.92, 0.46),
     new THREE.MeshBasicMaterial({ map: securityTexture }),
   );
-  securityScreen.position.set(-2.5, 1.55, 10.52);
+  securityScreen.position.set(-2.5, 1.27, 10.52);
+  securityScreen.rotation.x = -0.42;
   addStaticMesh(securityScreen, scene, false, false);
   interactiveTargets.push({
     id: 'reception-security-terminal',
@@ -1183,10 +1252,11 @@ export function createFacilityScene(aspect: number): FacilityScene {
   secondSecurityTexture.colorSpace = THREE.SRGBColorSpace;
   secondSecurityTexture.anisotropy = 8;
   const secondSecurityScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.82, 0.48),
+    new THREE.PlaneGeometry(0.72, 0.42),
     new THREE.MeshBasicMaterial({ map: secondSecurityTexture }),
   );
-  secondSecurityScreen.position.set(-1.45, 1.52, 10.52);
+  secondSecurityScreen.position.set(-1.45, 1.25, 10.52);
+  secondSecurityScreen.rotation.x = -0.42;
   addStaticMesh(secondSecurityScreen, scene, false, false);
 
   const monolithBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.3, 1.7), darkMetal);
@@ -1240,13 +1310,20 @@ export function createFacilityScene(aspect: number): FacilityScene {
   orbitalRing.rotation.set(0.85, 0, 0.35);
   scene.add(orbitalRing);
   const containmentRings: THREE.Mesh[] = [];
-  for (const y of [-3.6, 6.4]) {
+  const goldRingMaterial = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#b45309',
+    emissiveIntensity: 0.85,
+    metalness: 0.86,
+    roughness: 0.2,
+  });
+  for (const [index, y] of [-3.6, 0.2, 4.4, 6.4].entries()) {
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.25, 0.035, 8, 48),
-      orbitalRing.material,
+      new THREE.TorusGeometry(index % 2 === 0 ? 1.25 : 1.33, 0.035, 8, 48),
+      goldRingMaterial,
     );
     ring.position.set(0, y, 2.12);
-    ring.rotation.x = Math.PI / 2;
+    ring.rotation.set(Math.PI / 2 - (index % 2 ? 0.3 : -0.22), 0, index % 2 ? 0.3 : -0.2);
     scene.add(ring);
     containmentRings.push(ring);
   }
@@ -1673,6 +1750,10 @@ export function createFacilityScene(aspect: number): FacilityScene {
     }
     for (const [index, ring] of vaultRings.entries()) {
       ring.rotation.z += delta * (index % 2 === 0 ? 0.045 : -0.032);
+    }
+    for (const [index, ring] of containmentRings.entries()) {
+      ring.rotation.y += delta * (index % 2 === 0 ? 0.12 : -0.09);
+      ring.rotation.z += delta * (index % 2 === 0 ? -0.025 : 0.035);
     }
     for (let index = 0; index < 300; index += 1) {
       const offset = index * 3;

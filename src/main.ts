@@ -85,7 +85,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 facility.setReflectionMode(usingWebGPU);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 if (renderer instanceof THREE_WEBGL.WebGLRenderer) {
@@ -105,7 +105,7 @@ if (webgpuRenderer) {
   pmrem.dispose();
 }
 const environmentMap = facility.scene.environment;
-facility.scene.environmentIntensity = 0.38;
+facility.scene.environmentIntensity = 0.22;
 
 const vignetteStrength = uniform(0.2);
 const degradationPreviewStages = [0, 0.35, 0.7, 1] as const;
@@ -114,9 +114,9 @@ let pipeline: THREE.RenderPipeline | undefined;
 let bloomPass: ReturnType<typeof bloom> | undefined;
 if (webgpuRenderer) {
   const scenePass = pass(facility.scene, facility.camera);
-  bloomPass = bloom(scenePass, 0.25, 0.25, 1.15);
+  bloomPass = bloom(scenePass, 0.28, 0.25, 1.15);
   bloomPass.threshold.value = 1.15;
-  bloomPass.strength.value = 0.25;
+  bloomPass.strength.value = 0.28;
   bloomPass.radius.value = 0.25;
   const uvDistance = length(sub(screenUV, vec2(0.5, 0.5)));
   const vignette = smoothstep(0.3, 0.92, uvDistance).mul(vignetteStrength);
@@ -245,15 +245,15 @@ function setQualityPreset(preset: 1 | 2 | 3): void {
   if (preset === 1) {
     basePixelRatio = 0.8;
     renderer.shadowMap.enabled = false;
-    if (bloomPass) bloomPass.strength.value = 0.25;
+    if (bloomPass) bloomPass.strength.value = 0.28;
   } else if (preset === 2) {
     basePixelRatio = 1;
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.25;
+    if (bloomPass) bloomPass.strength.value = 0.28;
   } else {
     basePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.25;
+    if (bloomPass) bloomPass.strength.value = 0.28;
   }
   facility.setReflectionEnabled(preset !== 1 && !adaptiveFallback);
   facility.setRenderingTier(preset);

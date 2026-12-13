@@ -48,9 +48,9 @@ function flecks(
 
 export function createProceduralTextures(): ProceduralTextures {
   const wallColor = createTexture((context) => {
-    context.fillStyle = '#f1f5f9';
+    context.fillStyle = '#263244';
     context.fillRect(0, 0, 1024, 1024);
-    context.strokeStyle = '#d7dee7';
+    context.strokeStyle = '#141b29';
     context.lineWidth = 2;
     for (let y = 0; y <= 1024; y += 128) {
       context.beginPath();
@@ -64,7 +64,7 @@ export function createProceduralTextures(): ProceduralTextures {
       context.lineTo(x + 1, 1024);
       context.stroke();
     }
-    context.fillStyle = 'rgb(255 255 255 / 32%)';
+    context.fillStyle = 'rgb(148 163 184 / 12%)';
     for (let y = 0; y < 1024; y += 128) context.fillRect(3, y + 3, 250, 1);
   }, true);
 
@@ -88,10 +88,10 @@ export function createProceduralTextures(): ProceduralTextures {
   });
 
   const terrazzoColor = createTexture((context) => {
-    context.fillStyle = '#cbd5e1';
+    context.fillStyle = '#111827';
     context.fillRect(0, 0, 1024, 1024);
-    flecks(context, 6200, ['#f8fafc', '#1e293b', '#94a3b8', '#e9eef3'], 0.8, 4.2);
-    context.strokeStyle = 'rgb(148 163 184 / 25%)';
+    flecks(context, 6200, ['#1e293b', '#334155', '#475569', '#0ea5e9', '#b45309'], 0.8, 4.2);
+    context.strokeStyle = 'rgb(71 85 105 / 25%)';
     context.lineWidth = 1;
     for (let x = 0; x <= 1024; x += 128) {
       context.beginPath();
@@ -102,16 +102,16 @@ export function createProceduralTextures(): ProceduralTextures {
   }, true);
 
   const terrazzoRoughness = createTexture((context) => {
-    context.fillStyle = '#363636';
+    context.fillStyle = '#292929';
     context.fillRect(0, 0, 1024, 1024);
     flecks(context, 7500, ['#1e293b', '#64748b', '#475569'], 0.8, 3.8);
   });
 
   const oakColor = createTexture((context) => {
     const gradient = context.createLinearGradient(0, 0, 1024, 0);
-    gradient.addColorStop(0, '#9a4108');
-    gradient.addColorStop(0.45, '#d97706');
-    gradient.addColorStop(1, '#b45309');
+    gradient.addColorStop(0, '#92400e');
+    gradient.addColorStop(0.45, '#b45309');
+    gradient.addColorStop(1, '#92400e');
     context.fillStyle = gradient;
     context.fillRect(0, 0, 1024, 1024);
     for (let x = 0; x < 1024; x += 12) {
@@ -142,10 +142,10 @@ export function createProceduralTextures(): ProceduralTextures {
   });
 
   const aluminumColor = createTexture((context) => {
-    context.fillStyle = '#94a3b8';
+    context.fillStyle = '#475569';
     context.fillRect(0, 0, 1024, 1024);
     for (let y = 0; y < 1024; y += 3) {
-      const shade = 132 + Math.floor(Math.random() * 29);
+      const shade = 68 + Math.floor(Math.random() * 34);
       context.globalAlpha = 0.2;
       context.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 13})`;
       context.fillRect(0, y, 1024, 1);
