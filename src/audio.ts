@@ -49,6 +49,22 @@ export class FacilityAudio {
     this.applySettings();
   }
 
+  play(frequency = 520, duration = 0.09): void {
+    if (!this.context || !this.masterGain || this.settings.muted) return;
+    const oscillator = this.context.createOscillator();
+    const gain = this.context.createGain();
+    const now = this.context.currentTime;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(80, frequency * 0.62), now + duration);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(this.masterGain);
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+  }
+
   private addDrone(frequency: number, type: OscillatorType, level: number): void {
     if (!this.context || !this.masterGain) return;
     const oscillator = this.context.createOscillator();

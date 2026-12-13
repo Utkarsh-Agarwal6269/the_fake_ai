@@ -10,6 +10,14 @@ export interface FacilityRoom extends WalkableArea {
   name: string;
 }
 
+export interface SecurityDoor {
+  id: 'door-01' | 'door-02' | 'door-03';
+  leaf: THREE.Mesh;
+  status: THREE.Mesh;
+  floorY: number;
+  unlocked: boolean;
+}
+
 export interface FacilityScene {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -19,11 +27,16 @@ export interface FacilityScene {
   fillLights: THREE.PointLight[];
   core: THREE.Mesh;
   orbitalRing: THREE.Mesh;
+  containmentRings: THREE.Mesh[];
   rooms: FacilityRoom[];
   walkableAreas: WalkableArea[];
   interactiveTargets: InteractiveTarget[];
   cameraRevealTargets: CameraRevealTarget[];
+  securityDoors: SecurityDoor[];
   setRenderingTier: (tier: 1 | 2 | 3) => void;
+  setDoorUnlocked: (id: SecurityDoor['id']) => void;
+  updateDoors: (delta: number) => void;
+  updateElevator: (delta: number, floorY: number) => void;
   updateTerminal: (delta: number) => void;
   updateAnomalies: (delta: number, camera: THREE.Camera) => boolean;
 }
@@ -41,6 +54,8 @@ const ROOMS: FacilityRoom[] = [
   { id: 'sector-01', roomId: 'sector-01', name: 'Sector 01 — Reception Lobby', ...ROOM_SIZE.reception, isRoom: true },
   { id: 'sector-02', roomId: 'sector-02', name: 'Sector 02 — Cognitive Testing Wing', ...ROOM_SIZE.testing, isRoom: true },
   { id: 'sector-03', roomId: 'sector-03', name: 'Sector 03 — Observation Room', ...ROOM_SIZE.observation, isRoom: true },
+  { id: 'floor-02', roomId: 'floor-02', name: 'Floor 02 — Cognitive Testing & Observation Mezzanine', minX: -8, maxX: 8, minZ: -47, maxZ: 18, floorY: 4.5, isRoom: true },
+  { id: 'basement-01', roomId: 'basement-01', name: 'Basement B1 — Sub-Level Data Center', minX: -8, maxX: 8, minZ: -47, maxZ: 18, floorY: -4.5, isRoom: true },
 ];
 
 const WALKABLE_AREAS: WalkableArea[] = [
@@ -58,6 +73,24 @@ const WALKABLE_AREAS: WalkableArea[] = [
     minZ: ROOM_SIZE.connectorTwo.minZ - 0.66,
     maxZ: ROOM_SIZE.connectorTwo.maxZ + 0.66,
     isRoom: false,
+  },
+  {
+    roomId: 'floor-02',
+    minX: -8,
+    maxX: 8,
+    minZ: -47,
+    maxZ: 18,
+    floorY: 4.5,
+    isRoom: true,
+  },
+  {
+    roomId: 'basement-01',
+    minX: -8,
+    maxX: 8,
+    minZ: -47,
+    maxZ: 18,
+    floorY: -4.5,
+    isRoom: true,
   },
 ];
 
@@ -133,6 +166,7 @@ function addRoomShell(
   ceilingMaterial: THREE.Material,
   floorMaterial: THREE.Material,
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  atrium = false,
 ): void {
   const width = bounds.maxX - bounds.minX;
   const length = bounds.maxZ - bounds.minZ;
@@ -141,10 +175,24 @@ function addRoomShell(
   const halfWall = 0.16;
   const height = ROOM_SIZE.wallHeight;
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, length), floorMaterial);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(centerX, 0, centerZ);
-  addStaticMesh(floor, scene);
+  const addFloorSection = (minX: number, maxX: number, minZ: number, maxZ: number): void => {
+    if (maxX <= minX || maxZ <= minZ) return;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    addStaticMesh(floor, scene);
+  };
+  if (atrium) {
+    const shaftHalf = 2.15;
+    const shaftMinZ = -0.03;
+    const shaftMaxZ = 4.27;
+    addFloorSection(bounds.minX, -shaftHalf, bounds.minZ, bounds.maxZ);
+    addFloorSection(shaftHalf, bounds.maxX, bounds.minZ, bounds.maxZ);
+    addFloorSection(-shaftHalf, shaftHalf, bounds.minZ, shaftMinZ);
+    addFloorSection(-shaftHalf, shaftHalf, shaftMaxZ, bounds.maxZ);
+  } else {
+    addFloorSection(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ);
+  }
 
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(width, length), ceilingMaterial);
   ceiling.rotation.x = Math.PI / 2;
@@ -233,6 +281,55 @@ function addConnector(
   }
 }
 
+function addRaisedLevel(
+  scene: THREE.Scene,
+  floorY: number,
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  wall: THREE.Material,
+  ceiling: THREE.Material,
+  floor: THREE.Material,
+): void {
+  const width = bounds.maxX - bounds.minX;
+  const length = bounds.maxZ - bounds.minZ;
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+  const height = ROOM_SIZE.wallHeight;
+  const addDeckSection = (minX: number, maxX: number, minZ: number, maxZ: number): void => {
+    if (maxX <= minX || maxZ <= minZ) return;
+    const deck = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), floor);
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.set((minX + maxX) / 2, floorY, (minZ + maxZ) / 2);
+    addStaticMesh(deck, scene);
+  };
+  const shaftHalf = 2.15;
+  const shaftMinZ = -0.03;
+  const shaftMaxZ = 4.27;
+  addDeckSection(bounds.minX, -shaftHalf, bounds.minZ, bounds.maxZ);
+  addDeckSection(shaftHalf, bounds.maxX, bounds.minZ, bounds.maxZ);
+  addDeckSection(-shaftHalf, shaftHalf, bounds.minZ, shaftMinZ);
+  addDeckSection(-shaftHalf, shaftHalf, shaftMaxZ, bounds.maxZ);
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(width, length), ceiling);
+  roof.rotation.x = Math.PI / 2;
+  roof.position.set(centerX, floorY + height, centerZ);
+  addStaticMesh(roof, scene);
+  for (const x of [bounds.minX, bounds.maxX]) {
+    addBox(
+      scene,
+      new THREE.BoxGeometry(0.16, height, length),
+      wall,
+      new THREE.Vector3(x, floorY + height / 2, centerZ),
+    );
+  }
+  for (const z of [bounds.minZ, bounds.maxZ]) {
+    addBox(
+      scene,
+      new THREE.BoxGeometry(width, height, 0.16),
+      wall,
+      new THREE.Vector3(centerX, floorY + height / 2, z),
+    );
+  }
+}
+
 function drawDisplay(
   canvas: HTMLCanvasElement,
   header: string,
@@ -298,6 +395,11 @@ export function createFacilityScene(aspect: number): FacilityScene {
     roughness: 0.62,
     metalness: 0.03,
   });
+  const oakMaterial = new THREE.MeshStandardMaterial({
+    map: textures.oakColor,
+    roughness: 0.62,
+    metalness: 0.02,
+  });
   const floorMaterial = new THREE.MeshStandardMaterial({
     map: textures.terrazzoColor,
     roughnessMap: textures.terrazzoRoughness,
@@ -322,11 +424,11 @@ export function createFacilityScene(aspect: number): FacilityScene {
     roughness: 0.31,
   });
   const glassMaterial = new THREE.MeshStandardMaterial({
-    color: '#b5d5e0',
+    color: '#0284c7',
     metalness: 0.08,
     roughness: 0.14,
     transparent: true,
-    opacity: 0.27,
+    opacity: 0.26,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -350,11 +452,40 @@ export function createFacilityScene(aspect: number): FacilityScene {
     aluminum.needsUpdate = true;
   };
 
-  addRoomShell(scene, wallMaterial, ceilingMaterial, floorMaterial, ROOM_SIZE.reception);
+  addRoomShell(scene, wallMaterial, ceilingMaterial, floorMaterial, ROOM_SIZE.reception, true);
   addRoomShell(scene, wallMaterial, ceilingMaterial, floorMaterial, ROOM_SIZE.testing);
   addRoomShell(scene, wallMaterial, ceilingMaterial, floorMaterial, ROOM_SIZE.observation);
   addConnector(scene, ROOM_SIZE.connectorOne, wallMaterial, ceilingMaterial, floorMaterial);
   addConnector(scene, ROOM_SIZE.connectorTwo, wallMaterial, ceilingMaterial, floorMaterial);
+  addRaisedLevel(scene, 4.5, { minX: -8, maxX: 8, minZ: -47, maxZ: 18 }, wallMaterial, ceilingMaterial, floorMaterial);
+  addRaisedLevel(scene, -4.5, { minX: -8, maxX: 8, minZ: -47, maxZ: 18 }, wallMaterial, ceilingMaterial, floorMaterial);
+
+  for (const [y, z] of [[2.3, 10.8], [6.8, 10.8], [-2.2, 10.8]]) {
+    for (let x = -4.4; x <= 4.4; x += 0.28) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.65, 0.08), oakMaterial);
+      slat.position.set(x, y, z);
+      addStaticMesh(slat, scene);
+    }
+  }
+  const navigationCyan = new THREE.MeshStandardMaterial({
+    color: '#0ea5e9',
+    emissive: '#0284c7',
+    emissiveIntensity: 1.8,
+    roughness: 0.28,
+  });
+  const navigationGold = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#d97706',
+    emissiveIntensity: 1.3,
+    roughness: 0.3,
+  });
+  for (const y of [-4.48, 0.02, 4.52]) {
+    for (const x of [-3.6, 3.6]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 18), x < 0 ? navigationCyan : navigationGold);
+      strip.position.set(x, y, -13);
+      addStaticMesh(strip, scene);
+    }
+  }
 
   addEndWall(scene, wallMaterial, aluminum, ROOM_SIZE.reception.maxZ, 5.5);
   addEndWall(scene, wallMaterial, aluminum, ROOM_SIZE.reception.minZ, 5.5, 2.2);
@@ -419,6 +550,117 @@ export function createFacilityScene(aspect: number): FacilityScene {
   scene.add(fillLightB);
   corridorFillLights = [fillLightA, fillLightB];
 
+  for (const [x, z] of [[-4.3, 5], [4.1, 5], [-4.3, 15]]) {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.46, 0.55, 10),
+      new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.72 }),
+    );
+    pot.position.set(x, 0.28, z);
+    addStaticMesh(pot, scene, true);
+    for (let leaf = 0; leaf < 5; leaf += 1) {
+      const frond = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 1.15, 5),
+        new THREE.MeshStandardMaterial({ color: leaf % 2 ? '#16a34a' : '#22c55e', roughness: 0.78 }),
+      );
+      frond.position.set(x + Math.sin(leaf * 1.25) * 0.28, 0.94, z + Math.cos(leaf * 1.25) * 0.25);
+      frond.rotation.z = Math.sin(leaf * 1.25) * 0.3;
+      addStaticMesh(frond, scene);
+    }
+  }
+
+  const elevatorFrame = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.75, roughness: 0.28 });
+  for (const floorY of [-4.5, 4.5]) {
+    const railHeight = 1.05;
+    for (const x of [-2.15, 2.15]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, railHeight, 4.3), elevatorFrame);
+      rail.position.set(x, floorY + railHeight / 2, 2.12);
+      addStaticMesh(rail, scene);
+    }
+    for (const z of [-0.03, 4.27]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(4.3, railHeight, 0.07), elevatorFrame);
+      rail.position.set(0, floorY + railHeight / 2, z);
+      addStaticMesh(rail, scene);
+    }
+  }
+  for (const [x, z] of [[-0.9, 11], [0.9, 11], [-0.9, 13], [0.9, 13]]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 13.1, 0.1), elevatorFrame);
+    rail.position.set(x, 2.05, z);
+    addStaticMesh(rail, scene);
+  }
+  const elevatorCab = new THREE.Group();
+  elevatorCab.position.set(0, 0, 12);
+  scene.add(elevatorCab);
+  const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.12, 1.8), darkMetal);
+  cabFloor.position.y = 0.08;
+  elevatorCab.add(cabFloor);
+  const cabGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.55, 2.55, 1.7),
+    new THREE.MeshStandardMaterial({
+      color: '#0284c7',
+      transparent: true,
+      opacity: 0.19,
+      metalness: 0.2,
+      roughness: 0.12,
+      depthWrite: false,
+    }),
+  );
+  cabGlass.position.y = 1.42;
+  elevatorCab.add(cabGlass);
+  const cabLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.07, 2.5, 0.07),
+    new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0ea5e9', emissiveIntensity: 1.6 }),
+  );
+  cabLight.position.set(-0.74, 1.42, 0.82);
+  elevatorCab.add(cabLight);
+
+  const rackGeometry = new THREE.BoxGeometry(0.95, 2.7, 0.82);
+  const rackMaterial = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.68, roughness: 0.36 });
+  const serverRacks = new THREE.InstancedMesh(rackGeometry, rackMaterial, 21);
+  serverRacks.matrixAutoUpdate = false;
+  serverRacks.receiveShadow = true;
+  const rackTransform = new THREE.Object3D();
+  let rackIndex = 0;
+  for (const z of [-31, -38, -45]) {
+    for (const x of [-5.7, -3.8, -1.9, 0, 1.9, 3.8, 5.7]) {
+      rackTransform.position.set(x, -3.12, z);
+      rackTransform.updateMatrix();
+      serverRacks.setMatrixAt(rackIndex, rackTransform.matrix);
+      rackIndex += 1;
+    }
+  }
+  serverRacks.count = rackIndex;
+  serverRacks.instanceMatrix.needsUpdate = true;
+  serverRacks.computeBoundingSphere();
+  scene.add(serverRacks);
+  const serverLights: THREE.PointLight[] = [];
+  for (let index = 0; index < 8; index += 1) {
+    const led = new THREE.PointLight(index % 2 ? '#f59e0b' : '#0ea5e9', 0.7, 1.4, 2);
+    led.position.set(-5.65 + (index % 4) * 3.75, -3.05 + Math.floor(index / 4) * 0.7, -29 - Math.floor(index / 4) * 7);
+    scene.add(led);
+    serverLights.push(led);
+  }
+
+  const boothMaterial = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.42, metalness: 0.08 });
+  for (const x of [-5.4, 0, 5.4]) {
+    const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.55, 2.2), boothMaterial);
+    booth.position.set(x, 5.78, -13.5);
+    addStaticMesh(booth, scene, true);
+    const boothGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(2.18, 2.2, 0.035),
+      glassMaterial,
+    );
+    boothGlass.position.set(x, 5.78, -12.37);
+    addStaticMesh(boothGlass, scene);
+  }
+  for (const x of [-7.1, 7.1]) {
+    const railing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 1.1, 20),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.72, roughness: 0.25 }),
+    );
+    railing.position.set(x, 5.05, -14.5);
+    addStaticMesh(railing, scene);
+  }
+
   const primaryLight = new THREE.SpotLight('#fff8e9', 120, 35, Math.PI / 5.5, 0.45, 1.4);
   primaryLight.position.set(0, 3.92, 12);
   primaryLight.target.position.set(0, 0.4, -4);
@@ -433,6 +675,126 @@ export function createFacilityScene(aspect: number): FacilityScene {
 
   const interactiveTargets: InteractiveTarget[] = [];
   const cameraRevealTargets: CameraRevealTarget[] = [];
+  const elevatorPanelMaterial = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    emissive: '#0c4a6e',
+    emissiveIntensity: 0.45,
+    metalness: 0.58,
+    roughness: 0.3,
+  });
+  const elevatorButtonMaterial = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 1.5,
+    metalness: 0.35,
+    roughness: 0.24,
+  });
+  for (const [floorY, floorId, floorName] of [
+    [0, 'f01', 'F01 Reception'],
+    [4.5, 'f02', 'F02 Mezzanine'],
+    [-4.5, 'b1', 'B1 Data Center'],
+  ] as const) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.9, 0.08), elevatorPanelMaterial);
+    panel.position.set(1.05, floorY + 1.55, 14);
+    addStaticMesh(panel, scene, false, false);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), elevatorButtonMaterial);
+    button.position.set(1.05, floorY + 1.58, 13.94);
+    addStaticMesh(button, scene, false, false);
+    interactiveTargets.push({
+      id: `elevator-call-${floorId}`,
+      object: button,
+      title: `${floorName} Elevator Call`,
+      description: 'PANORAMIC ELEVATOR // Select a connected research level from the call panel.',
+      roomId: floorY === 0 ? 'sector-01' : floorId === 'f02' ? 'floor-02' : 'basement-01',
+      quiet: true,
+      trackEvidence: false,
+    });
+  }
+  const selectorButtons: Array<[string, string]> = [
+    ['elevator-floor-b1', 'B1'],
+    ['elevator-floor-f01', 'F01'],
+    ['elevator-floor-f02', 'F02'],
+  ];
+  for (const [index, [id, label]] of selectorButtons.entries()) {
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.07), elevatorButtonMaterial);
+    button.position.set(0.58, 1.12 + index * 0.32, 0.72);
+    elevatorCab.add(button);
+    interactiveTargets.push({
+      id,
+      object: button,
+      title: `Elevator Selector ${label}`,
+      description: `Select elevator destination ${label}.`,
+      roomId: 'sector-01',
+      quiet: true,
+      trackEvidence: false,
+    });
+  }
+  const securityDoors: SecurityDoor[] = [];
+  const doorMaterial = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.3,
+    metalness: 0.72,
+  });
+  const makeSecurityDoor = (
+    id: SecurityDoor['id'],
+    title: string,
+    description: string,
+    floorY: number,
+    z: number,
+    roomId: string,
+  ): void => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.85, 0.18), doorMaterial);
+    leaf.position.set(0, floorY + 1.45, z);
+    scene.add(leaf);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 3.15, 0.22),
+      elevatorFrame,
+    );
+    frame.position.set(0, floorY + 1.58, z + 0.12);
+    addStaticMesh(frame, scene);
+    const statusMaterial = new THREE.MeshStandardMaterial({
+      color: '#ef4444',
+      emissive: '#dc2626',
+      emissiveIntensity: 1.5,
+      roughness: 0.24,
+    });
+    const status = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.08), statusMaterial);
+    status.position.set(0, floorY + 2.98, z - 0.12);
+    addStaticMesh(status, scene, false, false);
+    securityDoors.push({ id, leaf, status, floorY, unlocked: false });
+    interactiveTargets.push({
+      id,
+      object: leaf,
+      title,
+      description,
+      roomId,
+      quiet: true,
+    });
+  };
+  makeSecurityDoor(
+    'door-01',
+    'F02 Testing Wing Security Door',
+    'LOCKED // Observation keypad. The arrival time is hidden in the reception log and reverse-running wall clock.',
+    4.5,
+    -6.8,
+    'floor-02',
+  );
+  makeSecurityDoor(
+    'door-02',
+    'F02 Observation Deck Security Door',
+    'LOCKED // Harmonic sequence required. Consult the cognitive testing console for the four-node pattern.',
+    4.5,
+    -24.5,
+    'floor-02',
+  );
+  makeSecurityDoor(
+    'door-03',
+    'B1 Data Center Security Door',
+    'LOCKED // Evidence and ECHO interrogation required. Log two anomalies or photographs, then question ECHO over comms.',
+    -4.5,
+    -28.2,
+    'basement-01',
+  );
 
   const securityDesk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.85), darkMetal);
   securityDesk.position.set(-2.5, 0.95, 10.1);
@@ -449,6 +811,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
   drawDisplay(securityCanvas, 'SECURITY // INTAKE', ['SUBJECT #04', 'EVALUATOR ONBOARDING']);
   const securityTexture = new THREE.CanvasTexture(securityCanvas);
   securityTexture.colorSpace = THREE.SRGBColorSpace;
+  securityTexture.anisotropy = 8;
   const securityScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(1.05, 0.55),
     new THREE.MeshBasicMaterial({ map: securityTexture }),
@@ -462,6 +825,19 @@ export function createFacilityScene(aspect: number): FacilityScene {
     description: 'ARRIVAL LOG // SUBJECT #04 // EVALUATOR ONBOARDING. Your intake record is already open. The timestamp field is blank.',
     roomId: 'sector-01',
   });
+  const secondSecurityCanvas = document.createElement('canvas');
+  secondSecurityCanvas.width = 256;
+  secondSecurityCanvas.height = 128;
+  drawDisplay(secondSecurityCanvas, 'DIAGNOSTICS', ['CLEARANCE: ACTIVE', 'ARRIVAL HOUR: 09']);
+  const secondSecurityTexture = new THREE.CanvasTexture(secondSecurityCanvas);
+  secondSecurityTexture.colorSpace = THREE.SRGBColorSpace;
+  secondSecurityTexture.anisotropy = 8;
+  const secondSecurityScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.82, 0.48),
+    new THREE.MeshBasicMaterial({ map: secondSecurityTexture }),
+  );
+  secondSecurityScreen.position.set(-1.45, 1.52, 10.52);
+  addStaticMesh(secondSecurityScreen, scene, false, false);
 
   const monolithBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.3, 1.7), darkMetal);
   monolithBase.position.set(0, 0.15, 1.7);
@@ -481,6 +857,18 @@ export function createFacilityScene(aspect: number): FacilityScene {
   );
   core.position.set(0, 2.1, 2.12);
   scene.add(core);
+  const containmentGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.18, 1.18, 12.8, 16, 1, true),
+    glassMaterial,
+  );
+  containmentGlass.position.set(0, 2.1, 2.12);
+  addStaticMesh(containmentGlass, scene);
+  for (let index = 0; index < 8; index += 1) {
+    const angle = index * Math.PI / 4;
+    const support = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 12.9, 6), elevatorFrame);
+    support.position.set(Math.sin(angle) * 1.18, 2.1, 2.12 + Math.cos(angle) * 1.18);
+    addStaticMesh(support, scene);
+  }
   interactiveTargets.push({
     id: 'echo-optical-core',
     object: core,
@@ -501,6 +889,17 @@ export function createFacilityScene(aspect: number): FacilityScene {
   orbitalRing.position.copy(core.position);
   orbitalRing.rotation.set(0.85, 0, 0.35);
   scene.add(orbitalRing);
+  const containmentRings: THREE.Mesh[] = [];
+  for (const y of [-3.6, 6.4]) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.25, 0.035, 8, 48),
+      orbitalRing.material,
+    );
+    ring.position.set(0, y, 2.12);
+    ring.rotation.x = Math.PI / 2;
+    scene.add(ring);
+    containmentRings.push(ring);
+  }
   const coreLight = new THREE.PointLight('#4cd7e7', 14, 7, 2);
   coreLight.position.copy(core.position);
   scene.add(coreLight);
@@ -511,6 +910,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
   clockCanvas.height = 128;
   const clockTexture = new THREE.CanvasTexture(clockCanvas);
   clockTexture.colorSpace = THREE.SRGBColorSpace;
+  clockTexture.anisotropy = 8;
   const clock = new THREE.Mesh(
     new THREE.PlaneGeometry(1.7, 0.85),
     new THREE.MeshBasicMaterial({ map: clockTexture, side: THREE.DoubleSide }),
@@ -518,7 +918,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
   clock.position.set(5.36, 2.45, 4);
   clock.rotation.y = -Math.PI / 2;
   addStaticMesh(clock, scene, false, false);
-  const drawClock = (seconds: number): void => {
+  const drawClock = (timeSeconds: number): void => {
     const context = clockCanvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D context is unavailable for the sector clock.');
     context.fillStyle = '#0c1820';
@@ -532,7 +932,14 @@ export function createFacilityScene(aspect: number): FacilityScene {
     context.fillText('RECEPTION', 16, 54);
     context.font = 'bold 27px monospace';
     context.fillStyle = '#f1f5f9';
-    context.fillText(`09:00:${String(seconds).padStart(2, '0')}`, 16, 94);
+    const hours = Math.floor(timeSeconds / 3600);
+    const minutes = Math.floor((timeSeconds % 3600) / 60);
+    const seconds = timeSeconds % 60;
+    context.fillText(
+      `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`,
+      16,
+      94,
+    );
     clockTexture.needsUpdate = true;
   };
   drawClock(59);
@@ -620,6 +1027,52 @@ export function createFacilityScene(aspect: number): FacilityScene {
     true,
   );
 
+  const makeMezzanineMonitor = (
+    id: string,
+    title: string,
+    x: number,
+    heading: string,
+    lines: string[],
+    description: string,
+  ): void => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    drawDisplay(canvas, heading, lines);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 0.7),
+      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+    );
+    screen.position.set(x, 6.05, -12.15);
+    addStaticMesh(screen, scene, false, false);
+    interactiveTargets.push({
+      id,
+      object: screen,
+      title,
+      description,
+      roomId: 'floor-02',
+    });
+  };
+  makeMezzanineMonitor(
+    'participant-profile-terminal',
+    'Participant Profile Terminal',
+    -2.4,
+    'PROFILE // SUBJECT 04',
+    ['EVALUATOR: ACTIVE', 'MATCH: 99.7%'],
+    'PARTICIPANT PROFILE // Subject #04. The evaluator record was created before recruitment, and its biometric match is listed as 99.7%.',
+  );
+  makeMezzanineMonitor(
+    'mezzanine-surveillance-feed',
+    'Mezzanine Surveillance Feed',
+    2.4,
+    'SURVEILLANCE // LIVE',
+    ['CAMERA: 04', 'VIEWER: ECHO'],
+    'SURVEILLANCE FEED // The monitor shows this mezzanine from an angle with no camera installed. A live status line reads: VIEWER: ECHO.',
+  );
+
   const chair = new THREE.Mesh(
     new THREE.BoxGeometry(0.72, 0.92, 0.72),
     new THREE.MeshStandardMaterial({ color: '#66717d', metalness: 0.25, roughness: 0.62 }),
@@ -639,7 +1092,7 @@ export function createFacilityScene(aspect: number): FacilityScene {
   const glassOverlay = makeHiddenMessage('YOU HAVE ALREADY COMPLETED THIS TEST');
   glassOverlay.position.set(4.62, 2.2, -15.5);
   glassOverlay.rotation.y = Math.PI / 2;
-  scene.add(glassOverlay);
+  addStaticMesh(glassOverlay, scene, false, false);
   if (!testingGlass) throw new Error('Testing wing glass partition was not created.');
   cameraRevealTargets.push({
     object: testingGlass,
@@ -700,9 +1153,31 @@ export function createFacilityScene(aspect: number): FacilityScene {
     'The observation feed lists your current position and the exact moment you entered the facility, although this monitor has no camera lens.',
   );
 
+  const basementArchiveCanvas = document.createElement('canvas');
+  basementArchiveCanvas.width = 256;
+  basementArchiveCanvas.height = 128;
+  drawDisplay(basementArchiveCanvas, 'RESTRICTED // B1', ['ACCESS: DENIED', 'REVIEW REQUIRED']);
+  const basementArchiveTexture = new THREE.CanvasTexture(basementArchiveCanvas);
+  basementArchiveTexture.colorSpace = THREE.SRGBColorSpace;
+  basementArchiveTexture.anisotropy = 8;
+  const basementArchiveScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.6, 0.82),
+    new THREE.MeshBasicMaterial({ map: basementArchiveTexture, side: THREE.DoubleSide }),
+  );
+  basementArchiveScreen.position.set(-7, -2.72, -46.78);
+  addStaticMesh(basementArchiveScreen, scene, false, false);
+  interactiveTargets.push({
+    id: 'restricted-archive-terminal',
+    object: basementArchiveScreen,
+    title: 'Restricted B1 Archive Terminal',
+    description: 'RESTRICTED ARCHIVE // The terminal refuses access. Its clearance field says the evidence log and ECHO interview are both incomplete.',
+    roomId: 'basement-01',
+    anomaly: true,
+  });
+
   const monitorOverlay = makeHiddenMessage('WE HAVE BEEN WATCHING SINCE 2025');
   monitorOverlay.position.set(-2, 1.8, -46.74);
-  scene.add(monitorOverlay);
+  addStaticMesh(monitorOverlay, scene, false, false);
   cameraRevealTargets.push({
     object: archiveScreen,
     overlay: monitorOverlay,
@@ -715,16 +1190,46 @@ export function createFacilityScene(aspect: number): FacilityScene {
   addStaticMesh(observationConsole, scene, true);
 
   let countdownElapsed = 0;
-  let displayedSeconds = 59;
+  let ledElapsed = 0;
+  let displayedTime = 9 * 3600 + 59;
   const updateTerminal = (delta: number): void => {
-    if (displayedSeconds === 0) return;
     countdownElapsed += delta;
     if (countdownElapsed >= 1) {
       const elapsedSeconds = Math.floor(countdownElapsed);
       countdownElapsed -= elapsedSeconds;
-      displayedSeconds = Math.max(0, displayedSeconds - elapsedSeconds);
-      drawClock(displayedSeconds);
+      displayedTime = (displayedTime - elapsedSeconds % 86400 + 86400) % 86400;
+      drawClock(displayedTime);
     }
+    ledElapsed += delta;
+    if (ledElapsed >= 0.4) {
+      ledElapsed = 0;
+      for (const [index, light] of serverLights.entries()) {
+        light.intensity = (index + Math.floor(performance.now() / 400)) % 3 === 0 ? 0.15 : 0.7;
+      }
+    }
+  };
+  const setDoorUnlocked = (id: SecurityDoor['id']): void => {
+    const door = securityDoors.find((entry) => entry.id === id);
+    if (!door) throw new Error(`Unknown security door: ${id}`);
+    door.unlocked = true;
+    const statusMaterial = door.status.material;
+    if (statusMaterial instanceof THREE.MeshStandardMaterial) {
+      statusMaterial.color.set('#22c55e');
+      statusMaterial.emissive.set('#16a34a');
+    }
+  };
+  const updateDoors = (delta: number): void => {
+    for (const door of securityDoors) {
+      door.leaf.position.x = THREE.MathUtils.damp(
+        door.leaf.position.x,
+        door.unlocked ? 2.8 : 0,
+        5,
+        delta,
+      );
+    }
+  };
+  const updateElevator = (delta: number, floorY: number): void => {
+    elevatorCab.position.y = THREE.MathUtils.damp(elevatorCab.position.y, floorY, 2.5, delta);
   };
 
   let chairLookedAt = false;
@@ -766,11 +1271,16 @@ export function createFacilityScene(aspect: number): FacilityScene {
     fillLights: corridorFillLights,
     core,
     orbitalRing,
+    containmentRings,
     rooms: ROOMS,
     walkableAreas: WALKABLE_AREAS,
     interactiveTargets,
     cameraRevealTargets,
+    securityDoors,
     setRenderingTier,
+    setDoorUnlocked,
+    updateDoors,
+    updateElevator,
     updateTerminal,
     updateAnomalies,
   };

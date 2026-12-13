@@ -1,6 +1,6 @@
-# THE FAKE AI — Milestone 1
+# THE FAKE AI — Research Facility
 
-A first-person psychological sci-fi thriller prototype built with Three.js r187, TypeScript, and Vite. Explore the bright Act I facility, investigate anomalies with the camera and tablet, and communicate with the persistent, rule-based ECHO dialogue engine.
+A multi-floor psychological sci-fi research facility prototype built with Three.js r187, TypeScript, and Vite. Explore Reception, the Cognitive Testing and Observation Mezzanine, and the B1 data center; investigate anomalies, solve security locks, and communicate with ECHO.
 
 ## Run locally
 
@@ -9,17 +9,17 @@ npm ci
 npm run dev
 ```
 
-Click the viewport to lock the mouse. Quality settings, visited sectors, evidence, photographs, dialogue, and behavioural state are saved in browser storage.
+The cursor remains free. Quality settings, visited floors, evidence, photographs, dialogue, unlocked doors, and behavioural state are saved in browser storage.
 
 ## Controls
 
-- `WASD` / arrows: move; mouse: look; `Shift`: sprint; `Ctrl`: crouch
-- `E` or click while looking at an object: interact
+- `WASD` / arrows: move; drag with left or right mouse: orbit-look; `Shift`: sprint; `Ctrl`: crouch
+- `V`: toggle third-person / first-person articulated hands; `E` or click an object: interact
 - `Tab`: investigation tablet; `F`: anomaly camera (click to capture)
-- `C` or `V`: ECHO communications; `M`: mute ambience
+- `C`: ECHO communications; `M`: mute ambience; `ELEVATOR`: choose B1, F01, or F02
 - `1` / `2` / `3`: quality preset; `FPS`: toggle performance readout
 
-Touch devices show a movement stick, touch-look, and on-screen interaction, tablet, camera, and comms buttons.
+The tablet's Facility Map tab switches between three live floor blueprints. Touch devices show a movement stick, touch-look, and on-screen interaction, tablet, camera, and comms buttons.
 
 ## GitHub Pages
 

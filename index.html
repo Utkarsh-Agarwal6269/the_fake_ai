@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#e8eef5" />
-    <title>THE FAKE AI — Milestone 1</title>
+    <title>THE FAKE AI — Research Facility</title>
     <style>
       :root {
         color-scheme: dark;
@@ -130,27 +130,6 @@
         text-shadow: 0 1px 5px #000;
         transform: translateX(-50%);
         pointer-events: none;
-      }
-
-      #lock-overlay {
-        position: fixed;
-        z-index: 6;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        background: rgb(2 5 9 / 36%);
-        color: #d6e5e9;
-        cursor: pointer;
-        font: 11px/1.6 "Consolas", "Courier New", monospace;
-        letter-spacing: 0.14em;
-        text-align: center;
-        text-transform: uppercase;
-      }
-
-      #lock-overlay span {
-        padding: 14px 18px;
-        border: 1px solid var(--line);
-        background: rgb(5 12 18 / 82%);
       }
 
       #interaction-modal {
@@ -293,6 +272,75 @@
         background: rgb(34 107 117 / 28%);
         color: #d9fbfc;
       }
+
+      .floor-switcher, #elevator-controls, #puzzle-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+      }
+
+      .floor-switcher button, #elevator-controls button, #puzzle-controls button {
+        padding: 9px 12px;
+        border: 1px solid var(--line);
+        background: #112129;
+        color: #d7faff;
+        font: 11px "Consolas", "Courier New", monospace;
+        cursor: pointer;
+      }
+
+      .floor-switcher button.active, #elevator-controls button:hover, #puzzle-controls button:hover {
+        border-color: var(--cyan);
+        color: #a9f5f6;
+      }
+
+      #facility-blueprint {
+        display: block;
+        width: min(720px, 100%);
+        height: auto;
+        border: 1px solid rgb(145 231 238 / 30%);
+        background: #07151b;
+      }
+
+      #facility-blueprint .map-wall { fill: #102a33; stroke: #55dce8; stroke-width: 1.4; }
+      #facility-blueprint .map-room { fill: rgb(14 165 233 / 9%); stroke: rgb(125 211 252 / 60%); }
+      #facility-blueprint .map-door { fill: #ef4444; }
+      #facility-blueprint .map-door.unlocked { fill: #22c55e; }
+      #facility-blueprint .map-elevator { fill: #f59e0b; }
+      #facility-blueprint .map-look { fill: rgb(14 165 233 / 25%); stroke: #38bdf8; stroke-width: 1; }
+      #facility-blueprint .map-player { fill: #f8fafc; stroke: #0ea5e9; stroke-width: 2; }
+
+      #puzzle-panel, #elevator-panel {
+        position: fixed;
+        z-index: 13;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgb(2 5 9 / 76%);
+      }
+
+      .puzzle-card {
+        width: min(500px, 100%);
+        padding: 24px;
+        border: 1px solid var(--line);
+        background: #091117;
+      }
+
+      .puzzle-card h2 { margin: 0 0 12px; color: var(--cyan); font: 14px "Consolas", "Courier New", monospace; }
+      .puzzle-card p { color: #d3e2e7; font-size: 13px; line-height: 1.6; }
+      .puzzle-card input { width: 120px; padding: 9px; border: 1px solid var(--line); background: #071018; color: #e5edf2; }
+      #puzzle-status { width: 100%; color: #a9f5f6; font: 11px "Consolas", "Courier New", monospace; }
+      #puzzle-close, #elevator-close {
+        margin-top: 12px;
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        background: #112129;
+        color: #d7faff;
+        cursor: pointer;
+      }
+
+      #elevator-level { color: #a9f5f6; font: 11px "Consolas", "Courier New", monospace; }
 
       .map-link {
         width: 2px;
@@ -510,7 +558,7 @@
     </style>
   </head>
   <body>
-    <main id="app" aria-label="THE FAKE AI first-person experience">
+    <main id="app" aria-label="THE FAKE AI three-dimensional research facility">
       <button id="fps-toggle" type="button" aria-label="Toggle performance readout">FPS</button>
       <div id="fps-panel" hidden>
         <div>FPS <strong id="fps">--</strong> · <strong id="frame-time">-- ms</strong></div>
@@ -520,15 +568,15 @@
       <nav id="tool-badges" aria-label="Investigation tools">
         <button id="tablet-badge" type="button">[Tab] Tablet</button>
         <button id="camera-badge" type="button" aria-pressed="false">[F] Camera</button>
-        <button id="comms-badge" type="button">[V] Comms</button>
+        <button id="view-toggle" type="button">VIEW: 3RD</button>
+        <button id="elevator-badge" type="button">ELEVATOR</button>
+        <button id="comms-badge" type="button">[C] Comms</button>
         <button id="audio-badge" type="button">[M] Audio On</button>
       </nav>
 
       <div id="crosshair" aria-hidden="true"></div>
       <div id="interaction-prompt" hidden>[E] Interact</div>
       <div id="subtitle">ECHO: “Good morning. Welcome to the facility. I have been informed that you're expected. I've been looking forward to meeting you.”</div>
-      <div id="lock-overlay"><span>Click to enter<br />WASD / Mouse · Shift sprint · Ctrl crouch</span></div>
-
       <section id="tablet-panel" aria-label="Investigation tablet" hidden>
         <header class="tablet-header">
           <h1>INVESTIGATION TABLET // ACT I</h1>
@@ -546,15 +594,30 @@
             <ul id="objective-list"></ul>
           </section>
           <section data-tablet-panel="map" hidden>
-            <h2>Current Position</h2>
+            <h2>Three-Floor Facility Blueprint</h2>
             <p id="map-location">Sector 01 — Reception Lobby</p>
-            <div class="facility-map" aria-label="Facility sectors">
-              <div class="map-sector" data-map-room="sector-01">SECTOR 01 · RECEPTION LOBBY</div>
-              <div class="map-link"></div>
-              <div class="map-sector" data-map-room="sector-02">SECTOR 02 · COGNITIVE TESTING WING</div>
-              <div class="map-link"></div>
-              <div class="map-sector" data-map-room="sector-03">SECTOR 03 · OBSERVATION ROOM</div>
+            <p id="map-floor-name">F01 — RECEPTION &amp; CENTRAL ATRIUM</p>
+            <div class="floor-switcher" role="group" aria-label="Blueprint floor">
+              <button type="button" data-map-floor="-4.5">B1</button>
+              <button type="button" data-map-floor="0" class="active">F01</button>
+              <button type="button" data-map-floor="4.5">F02</button>
             </div>
+            <svg id="facility-blueprint" viewBox="0 0 720 260" role="img" aria-label="Live facility map showing player and security doors">
+              <rect class="map-wall" x="30" y="24" width="660" height="210" rx="4" />
+              <rect class="map-room" x="38" y="32" width="178" height="194" />
+              <rect class="map-room" x="224" y="32" width="224" height="194" />
+              <rect class="map-room" x="456" y="32" width="226" height="194" />
+              <path class="map-look" id="map-look" d="M 0 -18 L -8 3 L 8 3 Z" />
+              <circle class="map-player" id="map-player" r="6" />
+              <circle class="map-elevator" id="map-elevator" cx="360" cy="43" r="5" />
+              <circle class="map-door" data-map-door="door-01" data-map-floor-door="4.5" cx="360" cy="105" r="5" />
+              <circle class="map-door" data-map-door="door-02" data-map-floor-door="4.5" cx="360" cy="161" r="5" />
+              <circle class="map-door" data-map-door="door-03" data-map-floor-door="-4.5" cx="360" cy="173" r="5" />
+              <text x="54" y="52" fill="#b9e8ec" font-size="10">RECEPTION / ATRIUM</text>
+              <text x="240" y="52" fill="#b9e8ec" font-size="10">COGNITIVE TESTING</text>
+              <text x="472" y="52" fill="#b9e8ec" font-size="10">OBSERVATION / ARCHIVE</text>
+              <text x="82" y="210" fill="#fbbf24" font-size="9">PANORAMIC LIFT</text>
+            </svg>
           </section>
           <section data-tablet-panel="evidence" hidden>
             <h2>Collected Evidence</h2>
@@ -586,6 +649,29 @@
           <input id="echo-input" type="text" maxlength="400" autocomplete="off" placeholder="Ask ECHO anything..." aria-label="Message ECHO" />
           <button type="submit">SEND</button>
         </form>
+      </section>
+
+      <section id="elevator-panel" aria-label="Panoramic elevator controls" hidden>
+        <article class="puzzle-card">
+          <h2>PANORAMIC GLASS ELEVATOR</h2>
+          <p>Choose a connected research level. The cab and evaluator travel together.</p>
+          <span id="elevator-level">CURRENT LEVEL: F01</span>
+          <div id="elevator-controls">
+            <button type="button" data-elevator-floor="-4.5">B1 · DATA CENTER</button>
+            <button type="button" data-elevator-floor="0">F01 · RECEPTION</button>
+            <button type="button" data-elevator-floor="4.5">F02 · MEZZANINE</button>
+          </div>
+          <button id="elevator-close" type="button">CLOSE</button>
+        </article>
+      </section>
+
+      <section id="puzzle-panel" role="dialog" aria-modal="true" aria-labelledby="puzzle-title" hidden>
+        <article class="puzzle-card">
+          <h2 id="puzzle-title"></h2>
+          <p id="puzzle-body"></p>
+          <div id="puzzle-controls"></div>
+          <button id="puzzle-close" type="button">CLOSE</button>
+        </article>
       </section>
 
       <div id="camera-viewfinder" hidden><span id="camera-label">ANOMALY CAMERA · CLICK TO CAPTURE</span></div>

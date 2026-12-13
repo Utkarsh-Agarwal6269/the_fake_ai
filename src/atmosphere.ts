@@ -49,8 +49,8 @@ function keyframe(
 const KEYFRAMES = [
   keyframe(0, '#e8eef5', 0.006, '#f8fafc', '#64748b', 0.95, '#fff8ee', 2.2, 1, 0.12, '#56d9e8'),
   keyframe(0.35, '#dce6ee', 0.012, '#e5eef7', '#718196', 0.78, '#e7f1f5', 1.8, 0.94, 0.18, '#53c6d9'),
-  keyframe(0.7, '#9aaab9', 0.02, '#c5d3df', '#718092', 0.58, '#ffe0bd', 1.45, 0.86, 0.28, '#f19a58'),
-  keyframe(1, '#35424e', 0.028, '#b8cbd8', '#65778a', 0.42, '#ffd39a', 1.15, 0.76, 0.38, '#ffb45f'),
+  keyframe(0.7, '#607987', 0.02, '#a7c7d2', '#435d6b', 0.58, '#c56b54', 1.45, 0.86, 0.28, '#f15b62'),
+  keyframe(1, '#192b38', 0.028, '#8eb8c6', '#344957', 0.42, '#962c45', 1.15, 0.76, 0.38, '#ff354f'),
 ];
 
 function interpolate(from: number, to: number, amount: number): number {
@@ -76,7 +76,7 @@ export class AtmosphereController {
   private readonly normalFillColorA = new THREE.Color('#edf7ff');
   private readonly normalFillColorB = new THREE.Color('#e4f0ff');
   private readonly cyanAccent = new THREE.Color('#55dce8');
-  private readonly amberAccent = new THREE.Color('#ffb45f');
+  private readonly lockdownAccent = new THREE.Color('#f43f5e');
   private currentDegradation = 0;
   private rangeIndex = 0;
   private startFrame = KEYFRAMES[0];
@@ -151,7 +151,7 @@ export class AtmosphereController {
       this.fillLights[0].color.copy(this.fillColorA);
     }
     if (this.fillLights[1]) {
-      this.fillColorB.lerpColors(this.normalFillColorB, this.amberAccent, accentAmount);
+      this.fillColorB.lerpColors(this.normalFillColorB, this.lockdownAccent, accentAmount);
       this.fillLights[1].color.copy(this.fillColorB);
     }
     this.coreMaterial.color.copy(this.coreColor);

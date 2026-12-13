@@ -8,6 +8,8 @@ export interface InteractiveTarget {
   description: string;
   roomId: string;
   anomaly?: boolean;
+  quiet?: boolean;
+  trackEvidence?: boolean;
 }
 
 export class InteractionSystem {
@@ -54,7 +56,14 @@ export class InteractionSystem {
   }
 
   update(delta: number): void {
-    if (this.modalOpen) return;
+    if (
+      this.modalOpen
+      || !this.isElementHidden('#puzzle-panel')
+      || !this.isElementHidden('#elevator-panel')
+    ) {
+      this.prompt.hidden = true;
+      return;
+    }
     this.scanElapsed += delta;
     if (this.scanElapsed < 0.075) return;
     this.scanElapsed = 0;
@@ -79,14 +88,29 @@ export class InteractionSystem {
     return element;
   }
 
+  private isElementHidden(selector: string): boolean {
+    const element = document.querySelector<HTMLElement>(selector);
+    return !element || element.hidden;
+  }
+
   private readonly onAppClick = (event: MouseEvent): void => {
     const target = event.target;
     if (target instanceof Element
-      && target.closest('#tool-badges, #fps-toggle, #touch-controls, #tablet-panel, #comms-panel, #interaction-modal')) return;
-    this.inspectFocused();
+      && target.closest('#tool-badges, #fps-toggle, #touch-controls, #tablet-panel, #comms-panel, #interaction-modal, #elevator-panel, #puzzle-panel')) return;
+    const pointer = new THREE.Vector2(
+      event.clientX / window.innerWidth * 2 - 1,
+      -(event.clientY / window.innerHeight) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(pointer, this.camera);
+    const hit = this.raycaster.intersectObjects(this.targetObjects, false)[0];
+    const clickedTarget = hit
+      ? this.targets.find((entry) => entry.object === hit.object)
+      : undefined;
+    if (clickedTarget) this.inspectTarget(clickedTarget);
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.isElementHidden('#puzzle-panel') || !this.isElementHidden('#elevator-panel')) return;
     if (event.code === 'Escape' && this.modalOpen) this.close();
     else if (
       !this.modalOpen
@@ -105,10 +129,15 @@ export class InteractionSystem {
 
   private readonly inspectFocused = (): void => {
     if (!this.focusedTarget) return;
-    const target = this.focusedTarget;
-    const firstDiscovery = !this.state.discoveredEvidenceIds.includes(target.id);
+    this.inspectTarget(this.focusedTarget);
+  };
 
-    if (firstDiscovery) {
+  private inspectTarget(target: InteractiveTarget): void {
+    const firstDiscovery = target.trackEvidence === false
+      ? false
+      : !this.state.discoveredEvidenceIds.includes(target.id);
+
+    if (firstDiscovery && target.trackEvidence !== false) {
       this.state.discoveredEvidenceIds.push(target.id);
       this.state.inspectedEvidenceIds.push(target.id);
       if (target.anomaly && !this.state.discoveredAnomalyIds.includes(target.id)) {
@@ -122,6 +151,10 @@ export class InteractionSystem {
     }
 
     this.onInspect(target.id, firstDiscovery);
+    if (target.quiet) {
+      this.prompt.hidden = true;
+      return;
+    }
     this.modalTitle.textContent = target.title;
     this.modalBody.textContent = firstDiscovery && target.id === 'anomalous-clock'
       ? `${target.description}\n\nANOMALY LOG UPDATED: First temporal inconsistency recorded.`
@@ -130,7 +163,7 @@ export class InteractionSystem {
     this.modalOpen = true;
     this.prompt.hidden = true;
     this.requireElement('#interaction-close').focus();
-  };
+  }
 
   private readonly close = (): void => {
     this.modal.hidden = true;

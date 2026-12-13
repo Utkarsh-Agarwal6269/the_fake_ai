@@ -26,6 +26,7 @@ export interface GameState {
   visitedRooms: string[];
   discoveredEvidenceIds: string[];
   discoveredAnomalyIds: string[];
+  unlockedDoorIds: string[];
   photoEvidence: PhotoEvidence[];
   conversationHistory: ConversationMessage[];
   inspectedEvidenceIds: string[];
@@ -59,6 +60,7 @@ export function createDefaultGameState(): GameState {
     visitedRooms: ['sector-01'],
     discoveredEvidenceIds: [],
     discoveredAnomalyIds: [],
+    unlockedDoorIds: [],
     photoEvidence: [],
     conversationHistory: [],
     inspectedEvidenceIds: [],
@@ -93,6 +95,11 @@ export function loadGameState(): GameState {
       : inspectedEvidenceIds;
     const discoveredAnomalyIds = Array.isArray(parsed.discoveredAnomalyIds)
       ? parsed.discoveredAnomalyIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    const unlockedDoorIds = Array.isArray(parsed.unlockedDoorIds)
+      ? parsed.unlockedDoorIds.filter((id): id is string =>
+          id === 'door-01' || id === 'door-02' || id === 'door-03',
+        )
       : [];
     const photoEvidence = Array.isArray(parsed.photoEvidence)
       ? parsed.photoEvidence.filter((photo): photo is PhotoEvidence =>
@@ -133,6 +140,7 @@ export function loadGameState(): GameState {
         : defaults.visitedRooms,
       discoveredEvidenceIds,
       discoveredAnomalyIds,
+      unlockedDoorIds,
       photoEvidence,
       conversationHistory,
       inspectedEvidenceIds: Array.isArray(parsed.inspectedEvidenceIds)

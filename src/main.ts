@@ -19,9 +19,11 @@ import { FacilityAudio } from './audio';
 import { FirstPersonController } from './controls';
 import { EchoDialogueTerminal } from './echo';
 import { InteractionSystem } from './interaction';
+import { SecurityPuzzles } from './puzzles';
 import { createFacilityScene } from './scene';
 import { adjustMetric, loadGameState, saveGameState } from './state';
 import { InvestigationTools } from './tools';
+import { EchoVoice } from './voice';
 
 type Renderer = THREE.WebGPURenderer | THREE_WEBGL.WebGLRenderer;
 
@@ -46,8 +48,13 @@ function increaseDegradation(amount: number): void {
 }
 
 const facility = createFacilityScene(window.innerWidth / window.innerHeight);
-const controller = new FirstPersonController(facility.camera, app, facility.walkableAreas);
+const controller = new FirstPersonController(facility.camera, app, facility.walkableAreas, facility.scene);
+for (const door of facility.securityDoors) {
+  controller.addDoorBarrier(door.id, door.leaf.position.z, door.floorY);
+}
 const audio = new FacilityAudio(gameState.audio);
+const voice = new EchoVoice();
+const elevatorPanel = requireElement('#elevator-panel');
 let activeQuality = gameState.quality;
 let basePixelRatio = 1;
 let currentPixelRatio = 1;
@@ -106,9 +113,9 @@ let pipeline: THREE.RenderPipeline | undefined;
 let bloomPass: ReturnType<typeof bloom> | undefined;
 if (webgpuRenderer) {
   const scenePass = pass(facility.scene, facility.camera);
-  bloomPass = bloom(scenePass, 0.22, 0.25, 1.15);
+  bloomPass = bloom(scenePass, 0.24, 0.25, 1.15);
   bloomPass.threshold.value = 1.15;
-  bloomPass.strength.value = 0.22;
+  bloomPass.strength.value = 0.24;
   bloomPass.radius.value = 0.25;
   const uvDistance = length(sub(screenUV, vec2(0.5, 0.5)));
   const vignette = smoothstep(0.3, 0.92, uvDistance).mul(vignetteStrength);
@@ -147,7 +154,14 @@ const tools = new InvestigationTools(
     }
     saveGameState(gameState);
   },
+  () => controller.getMapPose(),
 );
+
+const puzzles = new SecurityPuzzles(gameState, (id) => {
+  facility.setDoorUnlocked(id);
+  controller.setDoorUnlocked(id);
+  audio.play(740, 0.2);
+});
 
 const roomNames = new Map(facility.rooms.map((room) => [room.id, room.name]));
 const evidenceNames = new Map([
@@ -176,6 +190,8 @@ const echo = new EchoDialogueTerminal(
   () => {
     increaseDegradation(0.05);
   },
+  undefined,
+  (line) => voice.speak(line),
 );
 
 const interaction = new InteractionSystem(
@@ -184,12 +200,22 @@ const interaction = new InteractionSystem(
   facility.interactiveTargets,
   gameState,
   (id, firstDiscovery) => {
+    controller.reach();
+    audio.play(firstDiscovery ? 620 : 420);
     const target = facility.interactiveTargets.find((entry) => entry.id === id);
     if (firstDiscovery && target?.anomaly) {
       adjustMetric(gameState, 'fear', 0.6);
       increaseDegradation(0.09);
     }
     if (id === 'echo-optical-core') echo.open();
+    if (id === 'door-01' || id === 'door-02' || id === 'door-03') {
+      puzzles.open(id);
+    }
+    if (id.startsWith('elevator-call-')) elevatorPanel.hidden = false;
+    if (id === 'elevator-floor-b1') controller.moveToFloor(-4.5);
+    if (id === 'elevator-floor-f01') controller.moveToFloor(0);
+    if (id === 'elevator-floor-f02') controller.moveToFloor(4.5);
+    if (id.startsWith('elevator-floor-')) elevatorPanel.hidden = true;
     tools.refresh();
   },
 );
@@ -208,7 +234,7 @@ function setAdaptiveFallback(enabled: boolean): void {
   facility.scene.environment = tier === 1 ? null : environmentMap;
   renderer.shadowMap.enabled = tier !== 1;
   if (bloomPass) {
-    bloomPass.strength.value = tier === 1 ? 0 : 0.22;
+    bloomPass.strength.value = tier === 1 ? 0 : 0.24;
   }
 }
 
@@ -224,11 +250,11 @@ function setQualityPreset(preset: 1 | 2 | 3): void {
   } else if (preset === 2) {
     basePixelRatio = 1;
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.22;
+    if (bloomPass) bloomPass.strength.value = 0.24;
   } else {
     basePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.22;
+    if (bloomPass) bloomPass.strength.value = 0.24;
   }
   facility.setRenderingTier(preset);
   facility.scene.environment = preset === 1 ? null : environmentMap;
@@ -251,7 +277,30 @@ function toggleAudio(): void {
 
 audioBadge.textContent = gameState.audio.muted ? '[M] Audio Off' : '[M] Audio On';
 audioBadge.addEventListener('click', toggleAudio);
-app.addEventListener('pointerdown', () => audio.start(), { once: true });
+const welcomeLine = "Good morning. Welcome to the facility. I have been informed that you're expected. I've been looking forward to meeting you.";
+app.addEventListener('pointerdown', () => {
+  audio.start();
+  voice.speak(welcomeLine);
+}, { once: true });
+
+const elevatorLevel = requireElement('#elevator-level');
+requireElement('#elevator-badge').addEventListener('click', () => {
+  elevatorPanel.hidden = false;
+});
+requireElement('#elevator-close').addEventListener('click', () => {
+  elevatorPanel.hidden = true;
+});
+elevatorPanel.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest<HTMLButtonElement>('[data-elevator-floor]');
+  if (!button) return;
+  const floor = Number(button.dataset.elevatorFloor);
+  if (!Number.isFinite(floor)) return;
+  controller.moveToFloor(floor);
+  elevatorPanel.hidden = true;
+  audio.play(330, 0.3);
+});
 
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Digit1' || event.code === 'Numpad1') setQualityPreset(1);
@@ -290,6 +339,10 @@ function animate(now: number): void {
   frames += 1;
 
   controller.update(delta);
+  facility.updateElevator(delta, controller.getFloorY());
+  facility.updateDoors(delta);
+  const currentFloorY = controller.getFloorY();
+  elevatorLevel.textContent = `CURRENT LEVEL: ${currentFloorY < 0 ? 'B1' : currentFloorY > 0 ? 'F02' : 'F01'}`;
   const roomId = controller.getCurrentRoomId();
   tools.update(roomId);
   if (roomId !== lastRoomId) {

@@ -69,6 +69,7 @@ export class EchoDialogueTerminal {
   private readonly getContext: () => Omit<EchoContext, 'tone'>;
   private readonly onSubtitle: (text: string) => void;
   private readonly onResistance: () => void;
+  private readonly speak: (text: string) => void;
   private readonly serviceHook: EchoServiceHook;
   private isBusy = false;
 
@@ -78,11 +79,13 @@ export class EchoDialogueTerminal {
     onSubtitle: (text: string) => void,
     onResistance: () => void,
     serviceHook?: EchoServiceHook,
+    speak: (text: string) => void = () => undefined,
   ) {
     this.state = state;
     this.getContext = getContext;
     this.onSubtitle = onSubtitle;
     this.onResistance = onResistance;
+    this.speak = speak;
     this.serviceHook = serviceHook ?? new LocalEchoService();
     this.panel = this.requireElement('#comms-panel');
     this.messages = this.requireElement('#echo-messages');
@@ -106,7 +109,6 @@ export class EchoDialogueTerminal {
   open(): void {
     document.dispatchEvent(new Event('fakeai:echo-open'));
     this.panel.hidden = false;
-    document.exitPointerLock();
     this.renderHistory();
     this.input.focus();
   }
@@ -128,7 +130,7 @@ export class EchoDialogueTerminal {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (
-      (event.code === 'KeyV' || event.code === 'KeyC')
+      event.code === 'KeyC'
       && !event.repeat
       && !(event.target instanceof HTMLInputElement)
       && !(event.target instanceof HTMLTextAreaElement)
@@ -184,6 +186,7 @@ export class EchoDialogueTerminal {
     this.state.conversationHistory = this.state.conversationHistory.slice(-50);
     saveGameState(this.state);
     this.onSubtitle(`ECHO: “${response}”`);
+    this.speak(response);
     this.renderHistory();
     document.dispatchEvent(new Event('fakeai:state-updated'));
     this.isBusy = false;
