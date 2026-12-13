@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { reflector as createWebGPUReflector } from 'three/tsl';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { WalkableArea } from './controls';
 import type { InteractiveTarget } from './interaction';
@@ -34,6 +37,9 @@ export interface FacilityScene {
   cameraRevealTargets: CameraRevealTarget[];
   securityDoors: SecurityDoor[];
   setRenderingTier: (tier: 1 | 2 | 3) => void;
+  setReflectionMode: (webgpu: boolean) => void;
+  setReflectionEnabled: (enabled: boolean) => void;
+  resizeReflector: (width: number, height: number) => void;
   setDoorUnlocked: (id: SecurityDoor['id']) => void;
   updateDoors: (delta: number) => void;
   updateElevator: (delta: number, floorY: number) => void;
@@ -288,6 +294,7 @@ function addRaisedLevel(
   wall: THREE.Material,
   ceiling: THREE.Material,
   floor: THREE.Material,
+  options: { skylightMaterial?: THREE.Material; basementChasm?: boolean } = {},
 ): void {
   const width = bounds.maxX - bounds.minX;
   const length = bounds.maxZ - bounds.minZ;
@@ -304,14 +311,40 @@ function addRaisedLevel(
   const shaftHalf = 2.15;
   const shaftMinZ = -0.03;
   const shaftMaxZ = 4.27;
-  addDeckSection(bounds.minX, -shaftHalf, bounds.minZ, bounds.maxZ);
-  addDeckSection(shaftHalf, bounds.maxX, bounds.minZ, bounds.maxZ);
-  addDeckSection(-shaftHalf, shaftHalf, bounds.minZ, shaftMinZ);
-  addDeckSection(-shaftHalf, shaftHalf, shaftMaxZ, bounds.maxZ);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(width, length), ceiling);
-  roof.rotation.x = Math.PI / 2;
-  roof.position.set(centerX, floorY + height, centerZ);
-  addStaticMesh(roof, scene);
+  if (options.basementChasm) {
+    addDeckSection(bounds.minX, bounds.maxX, bounds.minZ, -42);
+    addDeckSection(bounds.minX, -3.5, -42, -34);
+    addDeckSection(3.5, bounds.maxX, -42, -34);
+    addDeckSection(bounds.minX, bounds.maxX, -34, shaftMinZ);
+    addDeckSection(bounds.minX, -shaftHalf, shaftMinZ, shaftMaxZ);
+    addDeckSection(shaftHalf, bounds.maxX, shaftMinZ, shaftMaxZ);
+    addDeckSection(bounds.minX, bounds.maxX, shaftMaxZ, bounds.maxZ);
+  } else {
+    addDeckSection(bounds.minX, -shaftHalf, bounds.minZ, bounds.maxZ);
+    addDeckSection(shaftHalf, bounds.maxX, bounds.minZ, bounds.maxZ);
+    addDeckSection(-shaftHalf, shaftHalf, bounds.minZ, shaftMinZ);
+    addDeckSection(-shaftHalf, shaftHalf, shaftMaxZ, bounds.maxZ);
+  }
+  const addRoofSection = (minX: number, maxX: number, minZ: number, maxZ: number, material: THREE.Material): void => {
+    if (maxX <= minX || maxZ <= minZ) return;
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), material);
+    roof.rotation.x = Math.PI / 2;
+    roof.position.set((minX + maxX) / 2, floorY + height, (minZ + maxZ) / 2);
+    addStaticMesh(roof, scene);
+  };
+  if (options.skylightMaterial) {
+    const skylightMinX = -3.4;
+    const skylightMaxX = 3.4;
+    const skylightMinZ = -1.2;
+    const skylightMaxZ = 5.5;
+    addRoofSection(bounds.minX, bounds.maxX, bounds.minZ, skylightMinZ, ceiling);
+    addRoofSection(bounds.minX, skylightMinX, skylightMinZ, skylightMaxZ, ceiling);
+    addRoofSection(skylightMaxX, bounds.maxX, skylightMinZ, skylightMaxZ, ceiling);
+    addRoofSection(bounds.minX, bounds.maxX, skylightMaxZ, bounds.maxZ, ceiling);
+    addRoofSection(skylightMinX, skylightMaxX, skylightMinZ, skylightMaxZ, options.skylightMaterial);
+  } else {
+    addRoofSection(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ, ceiling);
+  }
   for (const x of [bounds.minX, bounds.maxX]) {
     addBox(
       scene,
@@ -372,6 +405,24 @@ function makeHiddenMessage(text: string): THREE.Mesh {
   return mesh;
 }
 
+function makeAtriumFloorGeometry(): THREE.ShapeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-5.5, -11);
+  shape.lineTo(5.5, -11);
+  shape.lineTo(5.5, 11);
+  shape.lineTo(-5.5, 11);
+  shape.closePath();
+
+  const atriumHole = new THREE.Path();
+  atriumHole.moveTo(-2.15, 2.73);
+  atriumHole.lineTo(-2.15, 7.03);
+  atriumHole.lineTo(2.15, 7.03);
+  atriumHole.lineTo(2.15, 2.73);
+  atriumHole.closePath();
+  shape.holes.push(atriumHole);
+  return new THREE.ShapeGeometry(shape);
+}
+
 export function createFacilityScene(aspect: number): FacilityScene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e8eef5');
@@ -397,7 +448,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
   });
   const oakMaterial = new THREE.MeshStandardMaterial({
     map: textures.oakColor,
-    roughness: 0.62,
+    bumpMap: textures.oakBump,
+    bumpScale: 0.025,
+    roughness: 0.45,
     metalness: 0.02,
   });
   const floorMaterial = new THREE.MeshStandardMaterial({
@@ -457,34 +510,215 @@ export function createFacilityScene(aspect: number): FacilityScene {
   addRoomShell(scene, wallMaterial, ceilingMaterial, floorMaterial, ROOM_SIZE.observation);
   addConnector(scene, ROOM_SIZE.connectorOne, wallMaterial, ceilingMaterial, floorMaterial);
   addConnector(scene, ROOM_SIZE.connectorTwo, wallMaterial, ceilingMaterial, floorMaterial);
-  addRaisedLevel(scene, 4.5, { minX: -8, maxX: 8, minZ: -47, maxZ: 18 }, wallMaterial, ceilingMaterial, floorMaterial);
-  addRaisedLevel(scene, -4.5, { minX: -8, maxX: 8, minZ: -47, maxZ: 18 }, wallMaterial, ceilingMaterial, floorMaterial);
+  addRaisedLevel(
+    scene,
+    4.5,
+    { minX: -8, maxX: 8, minZ: -47, maxZ: 18 },
+    wallMaterial,
+    ceilingMaterial,
+    floorMaterial,
+    { skylightMaterial: glassMaterial },
+  );
+  addRaisedLevel(
+    scene,
+    -4.5,
+    { minX: -8, maxX: 8, minZ: -47, maxZ: 18 },
+    wallMaterial,
+    ceilingMaterial,
+    floorMaterial,
+    { basementChasm: true },
+  );
 
-  for (const [y, z] of [[2.3, 10.8], [6.8, 10.8], [-2.2, 10.8]]) {
-    for (let x = -4.4; x <= 4.4; x += 0.28) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.65, 0.08), oakMaterial);
-      slat.position.set(x, y, z);
-      addStaticMesh(slat, scene);
+  const reflectionWidth = Math.max(1, Math.floor(window.innerWidth * 0.5));
+  const reflectionHeight = Math.max(1, Math.floor(window.innerHeight * 0.5));
+  const reflectiveFloorGeometry = makeAtriumFloorGeometry();
+  const webglReflector = new Reflector(reflectiveFloorGeometry.clone(), {
+    clipBias: 0.003,
+    textureWidth: reflectionWidth,
+    textureHeight: reflectionHeight,
+    multisample: 0,
+    color: '#b8c5cc',
+  });
+  webglReflector.rotation.x = -Math.PI / 2;
+  webglReflector.position.set(0, 0.004, 7);
+  webglReflector.matrixAutoUpdate = false;
+  webglReflector.updateMatrix();
+  webglReflector.visible = false;
+  scene.add(webglReflector);
+
+  const webgpuReflectionNode = createWebGPUReflector({
+    resolutionScale: 0.5,
+    samples: 0,
+    bounces: false,
+  });
+  const webgpuReflectionMaterial = new MeshBasicNodeMaterial();
+  webgpuReflectionMaterial.colorNode = webgpuReflectionNode.rgb;
+  const webgpuReflector = new THREE.Mesh(
+    reflectiveFloorGeometry.clone(),
+    webgpuReflectionMaterial,
+  );
+  webgpuReflector.rotation.x = -Math.PI / 2;
+  webgpuReflector.position.set(0, 0.006, 7);
+  webgpuReflector.matrixAutoUpdate = false;
+  webgpuReflector.updateMatrix();
+  webgpuReflector.add(webgpuReflectionNode.target);
+  webgpuReflector.visible = false;
+  scene.add(webgpuReflector);
+
+  const terrazzoOverlayMaterial = new THREE.MeshStandardMaterial({
+    map: textures.terrazzoColor,
+    roughnessMap: textures.terrazzoRoughness,
+    roughness: 0.19,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const terrazzoOverlay = new THREE.Mesh(
+    reflectiveFloorGeometry.clone(),
+    terrazzoOverlayMaterial,
+  );
+  terrazzoOverlay.rotation.x = -Math.PI / 2;
+  terrazzoOverlay.position.set(0, 0.011, 7);
+  addStaticMesh(terrazzoOverlay, scene, false, false);
+  let reflectionEnabled = true;
+  let reflectionUsesWebGPU = true;
+  const applyReflectionVisibility = (): void => {
+    webglReflector.visible = reflectionEnabled && !reflectionUsesWebGPU;
+    webgpuReflector.visible = reflectionEnabled && reflectionUsesWebGPU;
+  };
+  const setReflectionMode = (webgpu: boolean): void => {
+    reflectionUsesWebGPU = webgpu;
+    applyReflectionVisibility();
+  };
+  const setReflectionEnabled = (enabled: boolean): void => {
+    reflectionEnabled = enabled;
+    applyReflectionVisibility();
+  };
+  const resizeReflector = (width: number, height: number): void => {
+    webglReflector.getRenderTarget().setSize(
+      Math.max(1, Math.floor(width * 0.5)),
+      Math.max(1, Math.floor(height * 0.5)),
+    );
+  };
+
+  const cofferMaterial = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.62,
+    roughness: 0.34,
+  });
+  for (let x = -3.2; x <= 3.2; x += 1.6) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 6.5), cofferMaterial);
+    beam.position.set(x, 8.61, 2.15);
+    addStaticMesh(beam, scene, true);
+  }
+  for (let z = -1; z <= 5.4; z += 1.3) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.09, 0.07), cofferMaterial);
+    beam.position.set(0, 8.61, z);
+    addStaticMesh(beam, scene, true);
+  }
+
+  const shaftMaterial = new THREE.MeshBasicMaterial({
+    color: '#f8ddb0',
+    transparent: true,
+    opacity: 0.085,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const [x, z, angle] of [[-1.6, 0.5, 0.1], [1.5, 1.3, -0.12], [0.25, 4.7, 0.08]]) {
+    const shaft = new THREE.Mesh(new THREE.ConeGeometry(1.1, 8.1, 8, 1, true), shaftMaterial);
+    shaft.position.set(x, 4.55, z);
+    shaft.rotation.z = angle;
+    addStaticMesh(shaft, scene, false, false);
+  }
+
+  const dustGeometry = new THREE.BufferGeometry();
+  const dustPositions = new Float32Array(300 * 3);
+  for (let index = 0; index < 300; index += 1) {
+    dustPositions[index * 3] = -3.1 + ((index * 37) % 100) / 100 * 6.2;
+    dustPositions[index * 3 + 1] = 0.25 + ((index * 53) % 100) / 100 * 8.1;
+    dustPositions[index * 3 + 2] = -1.1 + ((index * 67) % 100) / 100 * 6.4;
+  }
+  const dustAttribute = new THREE.Float32BufferAttribute(dustPositions, 3);
+  dustAttribute.setUsage(THREE.DynamicDrawUsage);
+  dustGeometry.setAttribute('position', dustAttribute);
+  const dust = new THREE.Points(
+    dustGeometry,
+    new THREE.PointsMaterial({
+      color: '#fff3d4',
+      size: 0.022,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  dust.matrixAutoUpdate = false;
+  dust.updateMatrix();
+  scene.add(dust);
+
+  const slatInstances = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.1, 4.05, 0.09),
+    oakMaterial,
+    120,
+  );
+  slatInstances.matrixAutoUpdate = false;
+  slatInstances.castShadow = true;
+  slatInstances.receiveShadow = true;
+  const slatTransform = new THREE.Object3D();
+  const oakAmber = new THREE.Color('#fff1d2');
+  const oakHoney = new THREE.Color('#ffffff');
+  let slatIndex = 0;
+  for (const x of [-5.37, 5.37]) {
+    for (let z = -3.5; z <= 17.5; z += 0.36) {
+      slatTransform.position.set(x, 2.08, z);
+      slatTransform.updateMatrix();
+      slatInstances.setMatrixAt(slatIndex, slatTransform.matrix);
+      slatInstances.setColorAt(slatIndex, slatIndex % 4 === 0 ? oakAmber : oakHoney);
+      slatIndex += 1;
     }
   }
+  slatInstances.count = slatIndex;
+  slatInstances.instanceMatrix.needsUpdate = true;
+  if (slatInstances.instanceColor) slatInstances.instanceColor.needsUpdate = true;
+  slatInstances.computeBoundingSphere();
+  scene.add(slatInstances);
   const navigationCyan = new THREE.MeshStandardMaterial({
-    color: '#0ea5e9',
-    emissive: '#0284c7',
-    emissiveIntensity: 1.8,
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 2.4,
     roughness: 0.28,
   });
   const navigationGold = new THREE.MeshStandardMaterial({
     color: '#f59e0b',
     emissive: '#d97706',
-    emissiveIntensity: 1.3,
+    emissiveIntensity: 2.4,
     roughness: 0.3,
   });
-  for (const y of [-4.48, 0.02, 4.52]) {
-    for (const x of [-3.6, 3.6]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 18), x < 0 ? navigationCyan : navigationGold);
-      strip.position.set(x, y, -13);
-      addStaticMesh(strip, scene);
-    }
+  for (const x of [-2.8, 2.8]) {
+    addBox(
+      scene,
+      new THREE.BoxGeometry(0.075, 0.018, 11.8),
+      x < 0 ? navigationCyan : navigationGold,
+      new THREE.Vector3(x, 0.025, 11.2),
+    );
+  }
+  for (const x of [-0.12, 0.12]) {
+    addBox(
+      scene,
+      new THREE.BoxGeometry(0.07, 0.018, 7.2),
+      x < 0 ? navigationCyan : navigationGold,
+      new THREE.Vector3(x, 0.025, 7.8),
+    );
+  }
+  for (const [radius, material] of [[2.24, navigationCyan], [2.4, navigationGold]] as const) {
+    const conduitRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.028, 6, 64), material);
+    conduitRing.rotation.x = Math.PI / 2;
+    conduitRing.position.set(0, 0.025, 2.12);
+    addStaticMesh(conduitRing, scene);
   }
 
   addEndWall(scene, wallMaterial, aluminum, ROOM_SIZE.reception.maxZ, 5.5);
@@ -632,12 +866,128 @@ export function createFacilityScene(aspect: number): FacilityScene {
   serverRacks.instanceMatrix.needsUpdate = true;
   serverRacks.computeBoundingSphere();
   scene.add(serverRacks);
+  const serverLedMaterial = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#ffffff',
+    emissiveIntensity: 1.8,
+    roughness: 0.28,
+    metalness: 0.15,
+  });
+  const serverLeds = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.045, 6, 4),
+    serverLedMaterial,
+    rackIndex * 2,
+  );
+  serverLeds.matrixAutoUpdate = false;
+  const ledTransform = new THREE.Object3D();
+  let ledIndex = 0;
+  for (const z of [-31, -38, -45]) {
+    for (const x of [-5.7, -3.8, -1.9, 0, 1.9, 3.8, 5.7]) {
+      for (const [row, y] of [ -3.72, -2.72 ].entries()) {
+        ledTransform.position.set(x + (row === 0 ? -0.25 : 0.25), y, z + 0.43);
+        ledTransform.updateMatrix();
+        serverLeds.setMatrixAt(ledIndex, ledTransform.matrix);
+        serverLeds.setColorAt(
+          ledIndex,
+          ledIndex % 2 === 0 ? new THREE.Color('#38bdf8') : new THREE.Color('#f59e0b'),
+        );
+        ledIndex += 1;
+      }
+    }
+  }
+  serverLeds.instanceMatrix.needsUpdate = true;
+  if (serverLeds.instanceColor) serverLeds.instanceColor.needsUpdate = true;
+  serverLeds.computeBoundingSphere();
+  scene.add(serverLeds);
   const serverLights: THREE.PointLight[] = [];
   for (let index = 0; index < 8; index += 1) {
     const led = new THREE.PointLight(index % 2 ? '#f59e0b' : '#0ea5e9', 0.7, 1.4, 2);
     led.position.set(-5.65 + (index % 4) * 3.75, -3.05 + Math.floor(index / 4) * 0.7, -29 - Math.floor(index / 4) * 7);
     scene.add(led);
     serverLights.push(led);
+  }
+
+  const chasmBottomMaterial = new THREE.MeshStandardMaterial({
+    color: '#061724',
+    emissive: '#062b3d',
+    emissiveIntensity: 0.7,
+    metalness: 0.58,
+    roughness: 0.32,
+  });
+  const chasmBottom = new THREE.Mesh(new THREE.PlaneGeometry(7, 8), chasmBottomMaterial);
+  chasmBottom.rotation.x = -Math.PI / 2;
+  chasmBottom.position.set(0, -10.98, -38);
+  addStaticMesh(chasmBottom, scene);
+  for (const [x, z] of [[-3.5, -38], [3.5, -38], [0, -42], [0, -34]]) {
+    const sideWall = new THREE.Mesh(
+      new THREE.BoxGeometry(x === 0 ? 7 : 0.14, 6.4, x === 0 ? 0.14 : 8),
+      darkMetal,
+    );
+    sideWall.position.set(x, -7.7, z);
+    addStaticMesh(sideWall, scene);
+  }
+  const lowerServerMaterial = new THREE.MeshStandardMaterial({
+    color: '#102c3b',
+    metalness: 0.74,
+    roughness: 0.3,
+    emissive: '#052b3d',
+    emissiveIntensity: 0.35,
+  });
+  const lowerServerMonoliths = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.86, 5.3, 0.82),
+    lowerServerMaterial,
+    6,
+  );
+  lowerServerMonoliths.matrixAutoUpdate = false;
+  const lowerServerTransform = new THREE.Object3D();
+  let lowerServerIndex = 0;
+  for (const z of [-40.1, -35.9]) {
+    for (const x of [-2.25, 0, 2.25]) {
+      lowerServerTransform.position.set(x, -8.25, z);
+      lowerServerTransform.updateMatrix();
+      lowerServerMonoliths.setMatrixAt(lowerServerIndex, lowerServerTransform.matrix);
+      lowerServerIndex += 1;
+    }
+  }
+  lowerServerMonoliths.instanceMatrix.needsUpdate = true;
+  lowerServerMonoliths.computeBoundingSphere();
+  scene.add(lowerServerMonoliths);
+  const chasmGlow = new THREE.PointLight('#38bdf8', 16, 10, 1.7);
+  chasmGlow.position.set(-1.6, -9.1, -38);
+  scene.add(chasmGlow);
+  const chasmAmberGlow = new THREE.PointLight('#f59e0b', 8, 7, 1.8);
+  chasmAmberGlow.position.set(1.7, -9.2, -38);
+  scene.add(chasmAmberGlow);
+  serverLights.push(chasmGlow, chasmAmberGlow);
+
+  const bridgeGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 8),
+    new THREE.MeshStandardMaterial({
+      color: '#7dd3fc',
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.16,
+      metalness: 0.18,
+      side: THREE.DoubleSide,
+    }),
+  );
+  bridgeGlass.rotation.x = -Math.PI / 2;
+  bridgeGlass.position.set(0, -4.48, -38);
+  addStaticMesh(bridgeGlass, scene);
+  const bridgeRailMaterial = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    metalness: 0.72,
+    roughness: 0.26,
+  });
+  for (const x of [-1.08, 1.08]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 8), bridgeRailMaterial);
+    rail.position.set(x, -3.98, -38);
+    addStaticMesh(rail, scene, true);
+    for (const z of [-41.8, -34.2]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 0.08), bridgeRailMaterial);
+      post.position.set(x, -3.98, z);
+      addStaticMesh(post, scene, true);
+    }
   }
 
   const boothMaterial = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.42, metalness: 0.08 });
@@ -661,15 +1011,15 @@ export function createFacilityScene(aspect: number): FacilityScene {
     addStaticMesh(railing, scene);
   }
 
-  const primaryLight = new THREE.SpotLight('#fff8e9', 120, 35, Math.PI / 5.5, 0.45, 1.4);
-  primaryLight.position.set(0, 3.92, 12);
-  primaryLight.target.position.set(0, 0.4, -4);
+  const primaryLight = new THREE.SpotLight('#fff1d2', 120, 35, 0.92, 0.45, 1.4);
+  primaryLight.position.set(0, 8.35, 2.12);
+  primaryLight.target.position.set(-5.3, 1.6, 8.6);
   primaryLight.castShadow = true;
   primaryLight.shadow.mapSize.set(2048, 2048);
   primaryLight.shadow.bias = -0.0005;
   primaryLight.shadow.camera.near = 0.5;
   primaryLight.shadow.camera.far = 45;
-  primaryLight.shadow.camera.fov = 58;
+  primaryLight.shadow.camera.fov = 104;
   scene.add(primaryLight, primaryLight.target);
   shadowLight = primaryLight;
 
@@ -943,6 +1293,34 @@ export function createFacilityScene(aspect: number): FacilityScene {
     clockTexture.needsUpdate = true;
   };
   drawClock(59);
+  const clockHalos: Array<{ ring: THREE.Mesh; speed: number; opacity: number }> = [];
+  for (const [index, color] of ['#38bdf8', '#f59e0b'].entries()) {
+    const haloPlane = new THREE.Group();
+    haloPlane.position.set(5.29 - index * 0.015, 2.45, 4);
+    haloPlane.rotation.y = -Math.PI / 2;
+    haloPlane.matrixAutoUpdate = false;
+    haloPlane.updateMatrix();
+    scene.add(haloPlane);
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: index === 0 ? 0.28 : 0.21,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(index === 0 ? 0.68 : 0.86, 0.022, 6, 48),
+      material,
+    );
+    ring.scale.y = 1.12;
+    haloPlane.add(ring);
+    clockHalos.push({
+      ring,
+      speed: index === 0 ? 0.38 : -0.29,
+      opacity: index === 0 ? 0.28 : 0.21,
+    });
+  }
   interactiveTargets.push({
     id: 'anomalous-clock',
     object: clock,
@@ -1185,12 +1563,88 @@ export function createFacilityScene(aspect: number): FacilityScene {
     label: 'observation monitor',
   });
 
+  const vaultDoor = new THREE.Group();
+  vaultDoor.position.set(0, -2.35, -46.78);
+  vaultDoor.matrixAutoUpdate = false;
+  vaultDoor.updateMatrix();
+  scene.add(vaultDoor);
+  const vaultRings: THREE.Mesh[] = [];
+  for (const [index, radius] of [2.05, 1.72, 1.38].entries()) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, index === 1 ? 0.075 : 0.045, 8, 64),
+      new THREE.MeshStandardMaterial({
+        color: index === 1 ? '#475569' : index === 0 ? '#f59e0b' : '#38bdf8',
+        emissive: index === 1 ? '#0f172a' : index === 0 ? '#b45309' : '#0369a1',
+        emissiveIntensity: index === 1 ? 0.2 : 0.9,
+        metalness: 0.82,
+        roughness: 0.24,
+      }),
+    );
+    ring.position.z = 0.04 + index * 0.035;
+    ring.rotation.z = index * 0.24;
+    vaultDoor.add(ring);
+    vaultRings.push(ring);
+  }
+  const vaultFace = new THREE.Mesh(
+    new THREE.CircleGeometry(1.32, 48),
+    new THREE.MeshStandardMaterial({
+      color: '#172554',
+      metalness: 0.86,
+      roughness: 0.3,
+      emissive: '#082f49',
+      emissiveIntensity: 0.3,
+    }),
+  );
+  vaultFace.position.z = 0.02;
+  vaultFace.matrixAutoUpdate = false;
+  vaultFace.updateMatrix();
+  vaultDoor.add(vaultFace);
+  const irisMaterial = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.78,
+    roughness: 0.3,
+    side: THREE.DoubleSide,
+  });
+  for (let index = 0; index < 8; index += 1) {
+    const leaf = new THREE.Mesh(
+      new THREE.CircleGeometry(1.28, 1, index * Math.PI / 4, Math.PI / 4),
+      irisMaterial,
+    );
+    leaf.position.z = 0.085;
+    leaf.matrixAutoUpdate = false;
+    leaf.updateMatrix();
+    vaultDoor.add(leaf);
+  }
+  const vaultHub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12),
+    new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#d97706',
+      emissiveIntensity: 1.3,
+      metalness: 0.75,
+      roughness: 0.25,
+    }),
+  );
+  vaultHub.rotation.x = Math.PI / 2;
+  vaultHub.position.z = 0.15;
+  vaultHub.matrixAutoUpdate = false;
+  vaultHub.updateMatrix();
+  vaultDoor.add(vaultHub);
+  interactiveTargets.push({
+    id: 'vault-iris-door',
+    object: vaultFace,
+    title: 'Circular B1 Vault Iris',
+    description: 'A sealed circular vault sits beyond the glass bridge. Three independent titanium rings surround an eight-segment iris mechanism.',
+    roomId: 'basement-01',
+  });
+
   const observationConsole = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.14, 0.5), aluminum);
   observationConsole.position.set(0, 1.04, -42.1);
   addStaticMesh(observationConsole, scene, true);
 
   let countdownElapsed = 0;
   let ledElapsed = 0;
+  let effectElapsed = 0;
   let displayedTime = 9 * 3600 + 59;
   const updateTerminal = (delta: number): void => {
     countdownElapsed += delta;
@@ -1203,10 +1657,30 @@ export function createFacilityScene(aspect: number): FacilityScene {
     ledElapsed += delta;
     if (ledElapsed >= 0.4) {
       ledElapsed = 0;
+      const blink = (Math.floor(performance.now() / 400) % 2) === 0;
+      serverLedMaterial.emissiveIntensity = blink ? 1.8 : 0.35;
       for (const [index, light] of serverLights.entries()) {
         light.intensity = (index + Math.floor(performance.now() / 400)) % 3 === 0 ? 0.15 : 0.7;
       }
     }
+    effectElapsed += delta;
+    for (const [index, halo] of clockHalos.entries()) {
+      halo.ring.rotation.z += delta * halo.speed;
+      const material = halo.ring.material;
+      if (material instanceof THREE.MeshBasicMaterial) {
+        material.opacity = halo.opacity * (0.72 + Math.sin(effectElapsed * 2.8 + index) * 0.28);
+      }
+    }
+    for (const [index, ring] of vaultRings.entries()) {
+      ring.rotation.z += delta * (index % 2 === 0 ? 0.045 : -0.032);
+    }
+    for (let index = 0; index < 300; index += 1) {
+      const offset = index * 3;
+      dustPositions[offset + 1] += delta * (0.04 + (index % 5) * 0.013);
+      dustPositions[offset] += Math.sin(effectElapsed + index) * delta * 0.018;
+      if (dustPositions[offset + 1] > 8.35) dustPositions[offset + 1] = 0.25;
+    }
+    dustAttribute.needsUpdate = true;
   };
   const setDoorUnlocked = (id: SecurityDoor['id']): void => {
     const door = securityDoors.find((entry) => entry.id === id);
@@ -1278,6 +1752,9 @@ export function createFacilityScene(aspect: number): FacilityScene {
     cameraRevealTargets,
     securityDoors,
     setRenderingTier,
+    setReflectionMode,
+    setReflectionEnabled,
+    resizeReflector,
     setDoorUnlocked,
     updateDoors,
     updateElevator,

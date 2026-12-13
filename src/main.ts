@@ -82,6 +82,7 @@ try {
 }
 
 renderer.setSize(window.innerWidth, window.innerHeight);
+facility.setReflectionMode(usingWebGPU);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
@@ -113,9 +114,9 @@ let pipeline: THREE.RenderPipeline | undefined;
 let bloomPass: ReturnType<typeof bloom> | undefined;
 if (webgpuRenderer) {
   const scenePass = pass(facility.scene, facility.camera);
-  bloomPass = bloom(scenePass, 0.24, 0.25, 1.15);
+  bloomPass = bloom(scenePass, 0.25, 0.25, 1.15);
   bloomPass.threshold.value = 1.15;
-  bloomPass.strength.value = 0.24;
+  bloomPass.strength.value = 0.25;
   bloomPass.radius.value = 0.25;
   const uvDistance = length(sub(screenUV, vec2(0.5, 0.5)));
   const vignette = smoothstep(0.3, 0.92, uvDistance).mul(vignetteStrength);
@@ -231,11 +232,9 @@ function setAdaptiveFallback(enabled: boolean): void {
   adaptiveFallback = enabled;
   const tier = enabled ? 1 : activeQuality;
   facility.setRenderingTier(tier);
+  facility.setReflectionEnabled(!enabled && activeQuality !== 1);
   facility.scene.environment = tier === 1 ? null : environmentMap;
   renderer.shadowMap.enabled = tier !== 1;
-  if (bloomPass) {
-    bloomPass.strength.value = tier === 1 ? 0 : 0.24;
-  }
 }
 
 function setQualityPreset(preset: 1 | 2 | 3): void {
@@ -246,16 +245,17 @@ function setQualityPreset(preset: 1 | 2 | 3): void {
   if (preset === 1) {
     basePixelRatio = 0.8;
     renderer.shadowMap.enabled = false;
-    if (bloomPass) bloomPass.strength.value = 0;
+    if (bloomPass) bloomPass.strength.value = 0.25;
   } else if (preset === 2) {
     basePixelRatio = 1;
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.24;
+    if (bloomPass) bloomPass.strength.value = 0.25;
   } else {
     basePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     renderer.shadowMap.enabled = true;
-    if (bloomPass) bloomPass.strength.value = 0.24;
+    if (bloomPass) bloomPass.strength.value = 0.25;
   }
+  facility.setReflectionEnabled(preset !== 1 && !adaptiveFallback);
   facility.setRenderingTier(preset);
   facility.scene.environment = preset === 1 ? null : environmentMap;
   currentPixelRatio = basePixelRatio;
@@ -322,6 +322,7 @@ window.addEventListener('resize', () => {
   facility.camera.aspect = window.innerWidth / window.innerHeight;
   facility.camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  facility.resizeReflector(window.innerWidth, window.innerHeight);
 });
 
 setQualityPreset(gameState.quality);
@@ -398,7 +399,7 @@ function animate(now: number): void {
     frames = 0;
   }
 
-  if (pipeline && gameState.quality !== 1) pipeline.render();
+  if (pipeline && gameState.quality !== 1 && !adaptiveFallback) pipeline.render();
   else renderer.render(facility.scene, facility.camera);
 }
 

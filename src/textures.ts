@@ -6,6 +6,7 @@ export interface ProceduralTextures {
   terrazzoColor: THREE.CanvasTexture;
   terrazzoRoughness: THREE.CanvasTexture;
   oakColor: THREE.CanvasTexture;
+  oakBump: THREE.CanvasTexture;
   aluminumColor: THREE.CanvasTexture;
   aluminumBump: THREE.CanvasTexture;
 }
@@ -107,20 +108,42 @@ export function createProceduralTextures(): ProceduralTextures {
   });
 
   const oakColor = createTexture((context) => {
-    context.fillStyle = '#b45309';
+    const gradient = context.createLinearGradient(0, 0, 1024, 0);
+    gradient.addColorStop(0, '#9a4108');
+    gradient.addColorStop(0.45, '#d97706');
+    gradient.addColorStop(1, '#b45309');
+    context.fillStyle = gradient;
     context.fillRect(0, 0, 1024, 1024);
-    for (let x = 0; x < 1024; x += 38) {
-      context.fillStyle = x % 76 === 0 ? '#d97706' : '#b45309';
-      context.fillRect(x, 0, 30, 1024);
-      context.fillStyle = 'rgb(69 26 3 / 28%)';
-      context.fillRect(x + 30, 0, 8, 1024);
+    for (let x = 0; x < 1024; x += 12) {
+      context.globalAlpha = 0.06 + Math.random() * 0.14;
+      context.strokeStyle = x % 48 === 0 ? '#451a03' : '#fbbf24';
+      context.lineWidth = x % 48 === 0 ? 2 : 1;
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.bezierCurveTo(x + 5, 280, x - 4, 690, x + 2, 1024);
+      context.stroke();
     }
+    context.globalAlpha = 1;
     flecks(context, 900, ['#f59e0b', '#92400e', '#fbbf24'], 1, 10);
   }, true);
 
+  const oakBump = createTexture((context) => {
+    context.fillStyle = '#808080';
+    context.fillRect(0, 0, 1024, 1024);
+    for (let x = 0; x < 1024; x += 10) {
+      const shade = 112 + Math.floor(Math.random() * 42);
+      context.strokeStyle = `rgb(${shade}, ${shade}, ${shade})`;
+      context.lineWidth = 1 + Math.random() * 2;
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.bezierCurveTo(x + 4, 320, x - 3, 680, x + 1, 1024);
+      context.stroke();
+    }
+  });
+
   const aluminumColor = createTexture((context) => {
     context.fillStyle = '#94a3b8';
-    context.fillRect(0, 0, 512, 512);
+    context.fillRect(0, 0, 1024, 1024);
     for (let y = 0; y < 1024; y += 3) {
       const shade = 132 + Math.floor(Math.random() * 29);
       context.globalAlpha = 0.2;
@@ -132,7 +155,7 @@ export function createProceduralTextures(): ProceduralTextures {
 
   const aluminumBump = createTexture((context) => {
     context.fillStyle = '#808080';
-    context.fillRect(0, 0, 512, 512);
+    context.fillRect(0, 0, 1024, 1024);
     for (let y = 0; y < 1024; y += 2) {
       const shade = 112 + Math.floor(Math.random() * 32);
       context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
@@ -140,5 +163,14 @@ export function createProceduralTextures(): ProceduralTextures {
     }
   });
 
-  return { wallColor, wallBump, terrazzoColor, terrazzoRoughness, oakColor, aluminumColor, aluminumBump };
+  return {
+    wallColor,
+    wallBump,
+    terrazzoColor,
+    terrazzoRoughness,
+    oakColor,
+    oakBump,
+    aluminumColor,
+    aluminumBump,
+  };
 }

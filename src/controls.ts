@@ -238,6 +238,13 @@ export class FirstPersonController {
   private canOccupy(x: number, z: number): boolean {
     const radius = 0.32;
     if (Math.hypot(x, z - 2.12) < 1.9) return false;
+    if (
+      Math.abs(this.floorY + 4.5) < 0.01
+      && Math.abs(x) < 3.5
+      && z > -42
+      && z < -34
+      && Math.abs(x) > 0.72
+    ) return false;
     for (const door of this.doorBarriers.values()) {
       if (!door.unlocked && Math.abs(door.floorY - this.floorY) < 0.01 && Math.abs(z - door.z) < radius) {
         return false;
